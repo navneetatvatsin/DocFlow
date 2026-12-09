@@ -1,0 +1,332 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  ADMIN
+  EMPLOYEE
+  VIEWER
+  HOD
+  MEMBER
+}
+
+enum DocStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  ARCHIVED
+  PENDING
+  FORWARDED
+  FINALISED
+  RETURNED
+}
+
+enum DocType {
+  DESIGN_DRAWING
+  MATERIAL_REQUISITION
+}
+
+enum StepMode {
+  APPROVAL
+  INFO
+}
+
+enum AccessLevel {
+  NONE
+  VIEW
+  EDIT
+}
+
+enum TaskStatus {
+  REQUIRED
+  INCOMPLETE
+  IN_REVIEW
+  COMPLETED
+  OVERDUE
+}
+
+enum FileCategory {
+  PDF
+  EXCEL
+  PPT
+  WORD
+  IMAGE
+  ARCHIVE
+  OTHER
+}
+
+model User {
+  id            String     @id @default(cuid())
+  name          String
+  email         String     @unique
+  passwordHash  String
+  role          Role       @default(EMPLOYEE)
+  department    String
+  documents     Document[] @relation("UploadedDocuments")
+  reviewedDocs  Document[] @relation("ReviewedDocuments")
+  assignedTasks DocTask[]  @relation("AssignedTasks")
+  auditLogs     AuditLog[]
+  notifications Notification[] @relation("NotificationRecipient")
+  sentNotices   Notification[] @relation("NotificationActor")
+  title         String?
+  phone         String?
+  active        Boolean    @default(true)
+  comments      Comment[]
+  accessRequests AccessRequest[]
+  projects      ProjectMember[]
+  createdAt     DateTime   @default(now())
+}
+
+enum NotificationType {
+  DOC_REJECTED
+  DOC_APPROVED
+  ROUTED
+  RETURNED
+  FINALISED
+  MENTION
+  ACCESS_REQUEST
+  ACCESS_GRANTED
+  INFO_COPY
+}
+
+model Notification {
+  id          String           @id @default(cuid())
+  type        NotificationType
+  title       String
+  message     String
+  category    String?
+  comment     String?
+  read        Boolean          @default(false)
+  recipientId String
+  recipient   User             @relation("NotificationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  actorId     String?
+  actor       User?            @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  documentId  String?
+  document    Document?        @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  channels    String[]         @default([])
+  link        String?
+  createdAt   DateTime         @default(now())
+
+  @@index([recipientId, read])
+}
+
+model Folder {
+  id               String         @id @default(cuid())
+  name             String
+  slug             String         @unique
+  parentId         String?
+  parent           Folder?        @relation("FolderHierarchy", fields: [parentId], references: [id])
+  children         Folder[]       @relation("FolderHierarchy")
+  allowedTypes     FileCategory[]
+  allowedRoles     Role[]
+  maxFileSizeMb    Int            @default(50)
+  documents        Document[]
+  tasks            DocTask[]
+  createdAt        DateTime       @default(now())
+}
+
+model Document {
+  id               String            @id @default(cuid())
+  docCode          String            @unique
+  title            String
+  fileName         String
+  mimeType         String
+  category         FileCategory
+  sizeBytes        BigInt
+  storageKey       String
+  checksum         String
+  version          String            @default("1.0")
+  status           DocStatus         @default(PENDING_REVIEW)
+  tags             String[]
+  documentDate     DateTime
+  uploadedAt       DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  deletedAt        DateTime?
+  folderId         String
+  folder           Folder            @relation(fields: [folderId], references: [id])
+  uploadedById     String
+  uploadedBy       User              @relation("UploadedDocuments", fields: [uploadedById], references: [id])
+  department       String?
+  reviewCategory   String?
+  reviewComment    String?
+  reviewedAt       DateTime?
+  reviewedById     String?
+  reviewedBy       User?             @relation("ReviewedDocuments", fields: [reviewedById], references: [id], onDelete: SetNull)
+  versions         DocumentVersion[]
+  linkedTask       DocTask?
+  docType          DocType?
+  description      String?
+  projectId        String?
+  project          Project?          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  siteId           String?
+  site             Site?             @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  route            Json?
+  currentStep      Int               @default(0)
+  heldSince        DateTime?
+  dueAt            DateTime?
+  finalisedAt      DateTime?
+  meta             Json?
+  comments         Comment[]
+  accessRequests   AccessRequest[]
+  auditLogs        AuditLog[]
+  notifications    Notification[]
+
+  @@index([department, status])
+  @@index([category, status])
+  @@index([documentDate])
+  @@index([uploadedAt])
+  @@index([deletedAt])
+}
+
+model DocumentVersion {
+  id          String   @id @default(cuid())
+  documentId  String
+  document    Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  version     String
+  storageKey  String
+  sizeBytes   BigInt
+  changeNote  String?
+  fileName    String?
+  mimeType    String?
+  data        Bytes?
+  authorName  String?
+  createdAt   DateTime @default(now())
+}
+
+model DocTask {
+  id               String       @id @default(cuid())
+  taskCode         String       @unique
+  title            String
+  description      String?
+  requiredCategory FileCategory
+  isMandatory      Boolean      @default(true)
+  status           TaskStatus   @default(REQUIRED)
+  dueDate          DateTime
+  folderId         String
+  folder           Folder       @relation(fields: [folderId], references: [id])
+  assigneeId       String
+  assignee         User         @relation("AssignedTasks", fields: [assigneeId], references: [id])
+  documentId       String?      @unique
+  document         Document?    @relation(fields: [documentId], references: [id])
+  createdAt        DateTime     @default(now())
+  completedAt      DateTime?
+}
+
+model AuditLog {
+  id          String    @id @default(cuid())
+  action      String
+  details     String
+  meta        Json?
+  documentId  String?
+  document    Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  createdAt   DateTime  @default(now())
+}
+
+// ── DocFlow ───────────────────────────────────────────────────────────────
+
+model Department {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  code      String   @unique
+  hodId     String?
+  createdAt DateTime @default(now())
+}
+
+model Project {
+  id          String          @id @default(cuid())
+  code        String          @unique
+  name        String
+  client      String
+  location    String
+  value       String?
+  description String?
+  progress    Int             @default(0)
+  status      String          @default("On track")
+  startDate   DateTime
+  endDate     DateTime
+  sites       Site[]
+  members     ProjectMember[]
+  documents   Document[]
+  createdAt   DateTime        @default(now())
+}
+
+model Site {
+  id        String     @id @default(cuid())
+  projectId String
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name      String
+  city      String
+  state     String
+  kind      String     @default("SITE")
+  documents Document[]
+}
+
+model ProjectMember {
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleOnProject String?
+
+  @@id([projectId, userId])
+}
+
+model Workflow {
+  id          String         @id @default(cuid())
+  docType     DocType        @unique
+  name        String
+  updatedBy   String?
+  updatedAt   DateTime       @updatedAt
+  steps       WorkflowStep[]
+}
+
+model WorkflowStep {
+  id         String   @id @default(cuid())
+  workflowId String
+  workflow   Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  order      Int
+  department String
+  slaHours   Int      @default(48)
+  mode       StepMode @default(APPROVAL)
+}
+
+model Comment {
+  id         String   @id @default(cuid())
+  documentId String
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  authorId   String
+  author     User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body       String
+  mentions   String[] @default([])
+  createdAt  DateTime @default(now())
+}
+
+model AccessRequest {
+  id          String    @id @default(cuid())
+  documentId  String
+  document    Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  requesterId String
+  requester   User      @relation(fields: [requesterId], references: [id], onDelete: Cascade)
+  reason      String?
+  status      String    @default("PENDING")
+  createdAt   DateTime  @default(now())
+  resolvedAt  DateTime?
+}
+
+model DeptPermission {
+  id         String      @id @default(cuid())
+  viewerDept String
+  ownerDept  String
+  level      AccessLevel @default(NONE)
+
+  @@unique([viewerDept, ownerDept])
+}

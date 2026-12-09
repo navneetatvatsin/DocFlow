@@ -1,0 +1,568 @@
+'use client';
+
+import React, { useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import {
+  ChevronRight,
+  Send,
+  CheckCircle2,
+  Forward,
+  CornerUpLeft,
+  Upload,
+  Loader2,
+  History,
+  MessageSquare,
+  ScrollText,
+  Info,
+  RotateCcw,
+  GitCompare,
+  Download,
+  Eye,
+  Mail,
+  MessageCircle,
+  Lock,
+} from 'lucide-react';
+import { DOC_TYPES, deptMeta, DEPARTMENT_NAMES } from '@/lib/docflow/constants';
+import { isOverdue, nextApprovalIndex } from '@/lib/docflow/workflow';
+import {
+  addComment,
+  finaliseStep,
+  forwardDoc,
+  restoreVersion,
+  returnDoc,
+  sendToHod,
+  uploadVersion,
+} from '@/lib/docflow/actions';
+import WorkflowTracker from './WorkflowTracker';
+import DocPreview from './DocPreview';
+import { Avatar, DeptTag, Modal, OverdueTag, StatusBadge, TypeTag, formatBytes, formatDate, timeAgo, useAction } from './ui';
+
+const AUDIT_TONE = {
+  FINALISED: 'dot-green',
+  AUTO_ROUTED: 'dot-blue',
+  FORWARDED: 'dot-blue',
+  RETURNED: 'dot-red',
+  SENT_TO_HOD: 'dot-amber',
+  RESUBMITTED: 'dot-amber',
+  VERSION_UPLOADED: 'bg-[rgb(var(--t-violet))]',
+  RESTORED: 'bg-[rgb(var(--t-violet))]',
+};
+
+export default function DocumentDetail({ user, doc, access, hods, versions, comments, audit, people }) {
+  const { run, busyKey } = useAction();
+  const [tab, setTab] = useState('versions');
+  const [previewId, setPreviewId] = useState(versions[0]?.id);
+  const [modal, setModal] = useState(null); // 'return' | 'forward' | 'upload' | 'compare'
+  const [compare, setCompare] = useState([]);
+
+  const step = doc.route[doc.currentStep];
+  const inFlight = ['PENDING', 'FORWARDED'].includes(doc.status);
+  const isHodHere = inFlight && user.role === 'HOD' && user.department === step?.department;
+  const canEdit = access === 'EDIT' && user.role !== 'ADMIN';
+  const canSend = canEdit && user.department === doc.department && ['DRAFT', 'RETURNED'].includes(doc.status);
+  const nextIdx = nextApprovalIndex(doc.route, doc.currentStep);
+  const nextDept = nextIdx === -1 ? null : doc.route[nextIdx].department;
+  const previewVersion = versions.find((v) => v.id === previewId) || versions[0];
+  const overdue = isOverdue(doc);
+
+  const statusLine = (() => {
+    if (doc.status === 'DRAFT') return `Draft. Not yet sent to the ${doc.route[0]?.department} HOD.`;
+    if (doc.status === 'RETURNED') return `Returned by ${step?.actor} (${step?.department}). Waiting on ${doc.uploadedBy} to revise and resubmit.`;
+    if (doc.status === 'FINALISED') return `Finalised ${formatDate(doc.finalisedAt, true)}. All approval steps complete.`;
+    return `With ${hods[step?.department]?.name || 'HOD'} (${step?.department} HOD) since ${formatDate(doc.heldSince, true)}${overdue ? '. Past its SLA.' : '.'}`;
+  })();
+
+  return (
+    <div className="animate-fade-in">
+      {/* Breadcrumb */}
+      <nav className="mb-3 flex flex-wrap items-center gap-1 text-[12.5px] text-muted">
+        <Link href="/documents" className="hover:text-fg">Documents</Link>
+        <ChevronRight className="h-3 w-3 text-subtle" />
+        <Link href={`/projects/${doc.projectId}`} className="hover:text-fg">{doc.projectName}</Link>
+        <ChevronRight className="h-3 w-3 text-subtle" />
+        <span>{doc.department}</span>
+        <ChevronRight className="h-3 w-3 text-subtle" />
+        <span className="text-fg">{DOC_TYPES[doc.docType]?.label}</span>
+      </nav>
+
+      {/* Header */}
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-[12.5px] text-subtle">{doc.docCode}</span>
+            <TypeTag type={doc.docType} />
+            <StatusBadge status={doc.status} />
+            {overdue && <OverdueTag />}
+            {access === 'VIEW' && (
+              <span className="chip tone-grey"><Eye className="h-3 w-3" /> View only</span>
+            )}
+          </div>
+          <h1 className="mt-1.5 text-[20px] font-semibold leading-snug tracking-tight text-fg sm:text-[22px]">{doc.title}</h1>
+          <p className="mt-1 text-[13px] text-muted">{statusLine}</p>
+        </div>
+
+        <div className="flex flex-wrap gap-2 lg:justify-end">
+          {canSend && (
+            <button className="btn-primary" disabled={busyKey === 'send'} onClick={() => run(() => sendToHod(doc.id), { key: 'send' })}>
+              {busyKey === 'send' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              {doc.status === 'RETURNED' ? 'Resubmit' : 'Send to HOD'}
+            </button>
+          )}
+          {canEdit && doc.status !== 'FINALISED' && (
+            <button className="btn-secondary" onClick={() => setModal('upload')}>
+              <Upload className="h-4 w-4" /> New version
+            </button>
+          )}
+          {isHodHere && (
+            <>
+              <button className="btn-success" disabled={busyKey === 'final'} onClick={() => run(() => finaliseStep(doc.id), { key: 'final' })}>
+                {busyKey === 'final' ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                {nextDept ? `Finalise & route to ${nextDept}` : 'Finalise'}
+              </button>
+              <button className="btn-secondary" onClick={() => setModal('forward')}>
+                <Forward className="h-4 w-4" /> Forward
+              </button>
+              <button className="btn-danger" onClick={() => setModal('return')}>
+                <CornerUpLeft className="h-4 w-4" /> Return
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Workflow tracker */}
+      <section className="card mt-5 p-4 sm:p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="section-title">Workflow</h2>
+          <span className="text-[12px] text-subtle">{doc.route.map((s) => deptMeta(s.department).code).join(' → ')}</span>
+        </div>
+        <WorkflowTracker doc={doc} hods={hods} />
+        {isHodHere && (
+          <p className="mt-4 rounded-md bg-brand-soft px-3 py-2 text-[12.5px] text-fg">
+            <Info className="mr-1 inline h-3.5 w-3.5 text-brand" />
+            This step is waiting on you. Finalising sends it automatically to{' '}
+            <strong>{nextDept ? `${nextDept} HOD – ${hods[nextDept]?.name}` : 'completion'}</strong>
+            {doc.route.slice(doc.currentStep + 1).some((s) => s.mode === 'INFO') && ', with an information copy to the departments marked "for info"'}.
+          </p>
+        )}
+      </section>
+
+      <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+        {/* Preview */}
+        <section className="card p-3 sm:p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="section-title">
+              Preview <span className="font-normal text-subtle">· {previewVersion?.version}{previewVersion?.id === versions[0]?.id ? ' (latest)' : ''}</span>
+            </h2>
+            {previewVersion?.hasFile && (
+              <a href={`/api/df/file/${previewVersion.id}?download=1`} className="btn-ghost text-[12.5px]">
+                <Download className="h-4 w-4" /> Download
+              </a>
+            )}
+          </div>
+          <DocPreview doc={doc} version={previewVersion} />
+        </section>
+
+        {/* Details */}
+        <aside className="space-y-4">
+          <section className="card p-4">
+            <h2 className="section-title">Details</h2>
+            <dl className="mt-3 space-y-2.5 text-[13px]">
+              <Row k="Project"><Link href={`/projects/${doc.projectId}`} className="text-brand hover:underline">{doc.projectName}</Link></Row>
+              <Row k="Site">{doc.siteName}</Row>
+              <Row k="Department"><DeptTag name={doc.department} /></Row>
+              <Row k="Raised by">{doc.uploadedBy}</Row>
+              <Row k="Created">{formatDate(doc.createdAt, true)}</Row>
+              {doc.docType === 'MATERIAL_REQUISITION' ? (
+                <>
+                  <Row k="Item">{doc.meta.item}</Row>
+                  <Row k="Quantity"><span className="num">{Number(doc.meta.qty).toLocaleString('en-IN')} {doc.meta.unit}</span></Row>
+                  <Row k="Required on site">{formatDate(doc.meta.requiredDate)}</Row>
+                  <Row k="Deliver to">{doc.meta.site}</Row>
+                  <Row k="Cost code"><span className="font-mono text-[12px]">{doc.meta.costCode}</span></Row>
+                </>
+              ) : (
+                <>
+                  <Row k="Drawing no.">{doc.meta.drawingNo || doc.docCode}</Row>
+                  <Row k="Revision">{doc.meta.revision}</Row>
+                  <Row k="Scale">{doc.meta.scale}</Row>
+                  <Row k="Discipline">{doc.meta.discipline}</Row>
+                </>
+              )}
+            </dl>
+            {doc.description && <p className="mt-3 border-t border-line pt-3 text-[12.5px] text-muted">{doc.description}</p>}
+          </section>
+          <section className="card p-4">
+            <h2 className="section-title">Alerts</h2>
+            <p className="mt-1 text-[12.5px] text-muted">Every hand-off notifies the next person by email and WhatsApp.</p>
+            <div className="mt-2.5 flex flex-wrap gap-2 text-[12px]">
+              <span className="chip tone-blue"><Mail className="h-3 w-3" /> Email</span>
+              <span className="chip tone-green"><MessageCircle className="h-3 w-3" /> WhatsApp</span>
+            </div>
+          </section>
+        </aside>
+      </div>
+
+      {/* Tabs */}
+      <section className="card mt-4">
+        <div className="flex overflow-x-auto border-b border-line px-2">
+          {[
+            ['versions', History, `Versions (${versions.length})`],
+            ['comments', MessageSquare, `Comments (${comments.length})`],
+            ['audit', ScrollText, `Audit trail (${audit.length})`],
+          ].map(([key, Icon, label]) => (
+            <button
+              key={key}
+              onClick={() => setTab(key)}
+              className={`flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-3 text-[13px] cursor-pointer ${
+                tab === key ? 'border-brand font-medium text-fg' : 'border-transparent text-muted hover:text-fg'
+              }`}
+            >
+              <Icon className="h-4 w-4" /> {label}
+            </button>
+          ))}
+        </div>
+        <div className="p-4">
+          {tab === 'versions' && (
+            <Versions
+              versions={versions}
+              canRestore={canEdit && doc.status !== 'FINALISED'}
+              previewId={previewVersion?.id}
+              onPreview={(id) => {
+                setPreviewId(id);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              compare={compare}
+              setCompare={setCompare}
+              onCompare={() => setModal('compare')}
+              onRestore={(v) => run(() => restoreVersion(doc.id, v.id), { key: `restore-${v.id}` })}
+              busyKey={busyKey}
+            />
+          )}
+          {tab === 'comments' && <Comments doc={doc} comments={comments} people={people} user={user} />}
+          {tab === 'audit' && (
+            <ol className="relative space-y-4 before:absolute before:bottom-2 before:left-[5px] before:top-2 before:w-px before:bg-line">
+              {audit.map((a) => (
+                <li key={a.id} className="relative flex gap-3 pl-5">
+                  <span className={`absolute left-0 top-1.5 h-[11px] w-[11px] rounded-full ring-2 ring-surface ${AUDIT_TONE[a.action] || 'bg-line-strong'}`} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] text-fg">{a.details}</p>
+                    <p className="mt-0.5 text-[11.5px] text-subtle">
+                      {a.actor}{a.actorDept ? ` · ${a.actorDept}` : ''} · {formatDate(a.createdAt, true)}
+                    </p>
+                  </div>
+                  <span className="hidden shrink-0 rounded border border-line px-1.5 py-px font-mono text-[10px] text-subtle sm:block">{a.action}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      </section>
+
+      <ReturnModal open={modal === 'return'} onClose={() => setModal(null)} doc={doc} run={run} busy={busyKey === 'return'} />
+      <ForwardModal open={modal === 'forward'} onClose={() => setModal(null)} doc={doc} user={user} hods={hods} run={run} busy={busyKey === 'forward'} />
+      <UploadModal open={modal === 'upload'} onClose={() => setModal(null)} doc={doc} run={run} busy={busyKey === 'upload'} />
+      <CompareModal open={modal === 'compare'} onClose={() => setModal(null)} doc={doc} versions={versions.filter((v) => compare.includes(v.id))} />
+    </div>
+  );
+}
+
+function Row({ k, children }) {
+  return (
+    <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-2">
+      <dt className="text-subtle">{k}</dt>
+      <dd className="min-w-0 text-fg">{children}</dd>
+    </div>
+  );
+}
+
+function Versions({ versions, canRestore, previewId, onPreview, compare, setCompare, onCompare, onRestore, busyKey }) {
+  const toggle = (id) => setCompare((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c.slice(-1), id]));
+  return (
+    <>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[12.5px] text-muted">Tick two versions to compare them side by side.</p>
+        <button className="btn-secondary" disabled={compare.length !== 2} onClick={onCompare}>
+          <GitCompare className="h-4 w-4" /> Compare {compare.length === 2 ? versions.filter((v) => compare.includes(v.id)).map((v) => v.version).reverse().join(' ↔ ') : ''}
+        </button>
+      </div>
+      <ul className="divide-y divide-line rounded-md border border-line">
+        {versions.map((v, i) => (
+          <li key={v.id} className={`flex flex-wrap items-center gap-3 px-3 py-2.5 ${previewId === v.id ? 'bg-brand-soft/50' : ''}`}>
+            <input type="checkbox" className="h-4 w-4 cursor-pointer accent-[rgb(var(--brand))]" checked={compare.includes(v.id)} onChange={() => toggle(v.id)} aria-label={`Select ${v.version} to compare`} />
+            <span className="w-9 font-mono text-[13px] font-semibold text-fg">{v.version}</span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] text-fg">
+                {v.changeNote}
+                {i === 0 && <span className="chip tone-blue ml-2 py-0 text-[10.5px]">Latest</span>}
+              </p>
+              <p className="text-[11.5px] text-subtle">
+                {v.authorName} · {formatDate(v.createdAt, true)} · {formatBytes(v.sizeBytes)} · {v.fileName}
+              </p>
+            </div>
+            <div className="flex gap-1.5">
+              <button className="btn-ghost px-2 py-1 text-[12.5px]" onClick={() => onPreview(v.id)}>
+                <Eye className="h-3.5 w-3.5" /> View
+              </button>
+              {canRestore && i !== 0 && (
+                <button className="btn-secondary px-2 py-1 text-[12.5px]" disabled={busyKey === `restore-${v.id}`} onClick={() => onRestore(v)}>
+                  {busyKey === `restore-${v.id}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />} Restore
+                </button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Comments({ doc, comments, people, user }) {
+  const { run, busyKey } = useAction();
+  const [text, setText] = useState('');
+  const [mention, setMention] = useState(null); // { query, start }
+  const ref = useRef(null);
+  const suggestions = useMemo(() => {
+    if (!mention) return [];
+    const q = mention.query.toLowerCase();
+    return people.filter((p) => p.id !== user.id && p.name.toLowerCase().includes(q)).slice(0, 6);
+  }, [mention, people, user.id]);
+
+  const onChange = (e) => {
+    const value = e.target.value;
+    setText(value);
+    const caret = e.target.selectionStart;
+    const before = value.slice(0, caret);
+    const m = before.match(/@([A-Za-z]*(?: [A-Za-z]*)?)$/);
+    setMention(m ? { query: m[1], start: caret - m[0].length } : null);
+  };
+  const pick = (p) => {
+    const caret = ref.current.selectionStart;
+    const next = `${text.slice(0, mention.start)}@${p.name} ${text.slice(caret)}`;
+    setText(next);
+    setMention(null);
+    requestAnimationFrame(() => ref.current?.focus());
+  };
+
+  const render = (body) =>
+    body.split(/(@[A-Z][a-z]+ [A-Z][a-z]+)/g).map((part, i) =>
+      part.startsWith('@') && people.some((p) => `@${p.name}` === part) ? (
+        <span key={i} className="rounded bg-brand-soft px-1 font-medium text-brand">{part}</span>
+      ) : (
+        <React.Fragment key={i}>{part}</React.Fragment>
+      )
+    );
+
+  return (
+    <div>
+      {comments.length === 0 && <p className="mb-4 text-[13px] text-subtle">No comments yet. Start the discussion below.</p>}
+      <ul className="space-y-4">
+        {comments.map((c) => (
+          <li key={c.id} className="flex gap-3">
+            <Avatar name={c.author} size={30} />
+            <div className="min-w-0 flex-1">
+              <p className="text-[12.5px]">
+                <span className="font-medium text-fg">{c.author}</span> <span className="text-subtle">· {c.authorDept} · {timeAgo(c.createdAt)}</span>
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-[13.5px] text-fg">{render(c.body)}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <form
+        className="relative mt-5 border-t border-line pt-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(() => addComment(doc.id, text), { key: 'comment', onSuccess: () => setText('') });
+        }}
+      >
+        <textarea
+          ref={ref}
+          rows={3}
+          value={text}
+          onChange={onChange}
+          onKeyDown={(e) => {
+            if (mention && suggestions.length && (e.key === 'Enter' || e.key === 'Tab')) {
+              e.preventDefault();
+              pick(suggestions[0]);
+            }
+          }}
+          placeholder="Write a comment. Type @ to mention someone; they'll be notified."
+          className="input"
+        />
+        {mention && suggestions.length > 0 && (
+          <ul className="absolute bottom-[calc(100%-1rem)] left-0 z-10 w-72 overflow-hidden rounded-md border border-line bg-surface shadow-pop">
+            {suggestions.map((p) => (
+              <li key={p.id}>
+                <button type="button" onClick={() => pick(p)} className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-surface-2 cursor-pointer">
+                  <Avatar name={p.name} size={22} />
+                  <span className="text-[13px] text-fg">{p.name}</span>
+                  <span className="ml-auto truncate text-[11px] text-subtle">{p.role === 'ADMIN' ? 'Admin' : p.department}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="mt-2 flex justify-end">
+          <button className="btn-primary" disabled={!text.trim() || busyKey === 'comment'}>
+            {busyKey === 'comment' && <Loader2 className="h-4 w-4 animate-spin" />} Post comment
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function ReturnModal({ open, onClose, doc, run, busy }) {
+  const [text, setText] = useState('');
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Return with comments"
+      subtitle={`${doc.docCode} goes back to ${doc.uploadedBy} with your reason.`}
+      footer={
+        <>
+          <button className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button
+            className="btn-danger"
+            disabled={busy || text.trim().length < 10}
+            onClick={() => run(() => returnDoc(doc.id, text), { key: 'return', onSuccess: () => { setText(''); onClose(); } })}
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CornerUpLeft className="h-4 w-4" />} Return document
+          </button>
+        </>
+      }
+    >
+      <label className="label" htmlFor="ret">What needs to change?</label>
+      <textarea id="ret" rows={4} className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Invert levels don't match the approved grading plan; revise sheet 2." autoFocus />
+      <p className="mt-1.5 text-[12px] text-subtle">{Math.max(0, 10 - text.trim().length) ? `${10 - text.trim().length} more characters` : 'The uploader will be notified by email and WhatsApp.'}</p>
+    </Modal>
+  );
+}
+
+function ForwardModal({ open, onClose, doc, user, hods, run, busy }) {
+  const options = DEPARTMENT_NAMES.filter((d) => d !== user.department);
+  const [dept, setDept] = useState(options[0]);
+  const [note, setNote] = useState('');
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Forward to another department"
+      subtitle="Adds an extra review step right after yours. The standard route continues afterwards."
+      footer={
+        <>
+          <button className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button className="btn-primary" disabled={busy} onClick={() => run(() => forwardDoc(doc.id, dept, note), { key: 'forward', onSuccess: () => { setNote(''); onClose(); } })}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Forward className="h-4 w-4" />} Forward
+          </button>
+        </>
+      }
+    >
+      <label className="label">Department</label>
+      <div className="grid gap-1.5 sm:grid-cols-2">
+        {options.map((d) => (
+          <button
+            key={d}
+            type="button"
+            onClick={() => setDept(d)}
+            className={`flex items-center justify-between rounded-md border px-3 py-2 text-left text-[13px] cursor-pointer ${dept === d ? 'border-brand bg-brand-soft' : 'border-line hover:border-line-strong'}`}
+          >
+            <DeptTag name={d} />
+            <span className="text-[11px] text-subtle">{hods[d]?.name}</span>
+          </button>
+        ))}
+      </div>
+      <label className="label mt-3" htmlFor="fwd">Note (optional)</label>
+      <textarea id="fwd" rows={2} className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What should they check?" />
+    </Modal>
+  );
+}
+
+function UploadModal({ open, onClose, doc, run, busy }) {
+  const [file, setFile] = useState(null);
+  const [note, setNote] = useState('');
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Upload a new version"
+      subtitle={`${doc.docCode} is currently at ${doc.version}. The previous versions stay in history.`}
+      footer={
+        <>
+          <button className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button
+            className="btn-primary"
+            disabled={busy || !note.trim()}
+            onClick={() => {
+              const fd = new FormData();
+              fd.set('documentId', doc.id);
+              fd.set('note', note);
+              if (file) fd.set('file', file);
+              run(() => uploadVersion(fd), { key: 'upload', onSuccess: () => { setFile(null); setNote(''); onClose(); } });
+            }}
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Upload
+          </button>
+        </>
+      }
+    >
+      <label className="label" htmlFor="vf">File (PDF or image, up to 4 MB)</label>
+      <input id="vf" type="file" accept=".pdf,image/*,.dwg,.xlsx,.docx" onChange={(e) => setFile(e.target.files?.[0] || null)} className="input py-1.5 file:mr-3 file:rounded file:border-0 file:bg-surface-2 file:px-2 file:py-1 file:text-[12.5px]" />
+      <p className="mt-1 text-[11.5px] text-subtle">Optional in the demo. Without a file, the preview shows the revised sheet.</p>
+      <label className="label mt-3" htmlFor="vn">What changed?</label>
+      <input id="vn" className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Re-routed chilled water line at grid C/7" />
+    </Modal>
+  );
+}
+
+function CompareModal({ open, onClose, doc, versions }) {
+  const [a, b] = [...versions].sort((x, y) => new Date(x.createdAt) - new Date(y.createdAt));
+  if (!a || !b) return null;
+  const rows = [
+    ['Change note', a.changeNote, b.changeNote],
+    ['Author', a.authorName, b.authorName],
+    ['Uploaded', formatDate(a.createdAt, true), formatDate(b.createdAt, true)],
+    ['File', a.fileName, b.fileName],
+    ['Size', formatBytes(a.sizeBytes), formatBytes(b.sizeBytes)],
+  ];
+  return (
+    <Modal open={open} onClose={onClose} title={`Compare ${a.version} ↔ ${b.version}`} subtitle={doc.title} width="max-w-6xl">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[480px] text-[13px]">
+          <thead>
+            <tr className="text-left text-[12px] text-subtle">
+              <th className="w-28 pb-2 font-medium" />
+              <th className="pb-2 font-medium">{a.version}</th>
+              <th className="pb-2 font-medium">{b.version}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {rows.map(([k, x, y]) => (
+              <tr key={k}>
+                <td className="py-1.5 text-subtle">{k}</td>
+                <td className="py-1.5 pr-3 text-fg">{x}</td>
+                <td className={`py-1.5 ${x !== y ? 'font-medium text-fg' : 'text-muted'}`}>
+                  {x !== y && <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full dot-amber align-middle" />}
+                  {y}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-4 grid gap-3 lg:grid-cols-2">
+        {[a, b].map((v) => (
+          <div key={v.id}>
+            <p className="mb-1.5 text-[12px] font-medium text-muted">{v.version}</p>
+            <DocPreview doc={doc} version={v} height={380} />
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 flex items-center gap-1.5 text-[12px] text-subtle">
+        <Lock className="h-3 w-3" /> Revision clouds on the sheet mark what changed between versions.
+      </p>
+    </Modal>
+  );
+}

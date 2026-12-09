@@ -1,0 +1,149 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Design tokens (RGB triplets so Tailwind opacity modifiers work) ─────── */
+:root {
+  --canvas: 244 246 249;
+  --surface: 255 255 255;
+  --surface-2: 248 250 252;
+  --line: 226 231 238;
+  --line-strong: 203 211 222;
+  --fg: 15 23 42;
+  --muted: 71 85 105;
+  --subtle: 117 130 150;
+  --brand: 29 78 216;
+  --brand-soft: 235 241 255;
+  --brand-fg: 255 255 255;
+
+  --t-grey: 100 116 139;
+  --t-amber: 180 83 9;
+  --t-green: 21 128 61;
+  --t-blue: 29 78 216;
+  --t-red: 185 28 28;
+  --t-violet: 109 40 217;
+  color-scheme: light;
+}
+
+.dark {
+  --canvas: 10 13 20;
+  --surface: 17 21 30;
+  --surface-2: 22 27 38;
+  --line: 35 42 56;
+  --line-strong: 52 61 79;
+  --fg: 229 233 240;
+  --muted: 163 174 191;
+  --subtle: 118 130 150;
+  --brand: 99 143 255;
+  --brand-soft: 25 36 64;
+  --brand-fg: 255 255 255;
+
+  --t-grey: 148 163 184;
+  --t-amber: 251 191 36;
+  --t-green: 74 222 128;
+  --t-blue: 120 165 255;
+  --t-red: 248 113 113;
+  --t-violet: 180 150 255;
+  color-scheme: dark;
+}
+
+@layer base {
+  html,
+  body {
+    @apply bg-canvas text-fg antialiased;
+  }
+  body {
+    font-size: 14px;
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-brand/40 ring-offset-1 ring-offset-canvas;
+  }
+  ::selection {
+    @apply bg-brand/20;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer select-none;
+  }
+  .btn-primary {
+    @apply btn bg-brand text-brand-fg hover:bg-brand/90;
+  }
+  .btn-secondary {
+    @apply btn border border-line-strong bg-surface text-fg hover:bg-surface-2;
+  }
+  .btn-ghost {
+    @apply btn text-muted hover:bg-surface-2 hover:text-fg;
+  }
+  .btn-danger {
+    @apply btn border border-[rgb(var(--t-red)/0.35)] bg-surface text-[rgb(var(--t-red))] hover:bg-[rgb(var(--t-red)/0.08)];
+  }
+  .btn-success {
+    @apply btn bg-[rgb(21_128_61)] text-white hover:bg-[rgb(21_128_61/0.9)];
+  }
+  .card {
+    @apply rounded-lg border border-line bg-surface shadow-card;
+  }
+  .input {
+    @apply w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-[13.5px] text-fg placeholder:text-subtle transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15;
+  }
+  .label {
+    @apply mb-1 block text-[12.5px] font-medium text-muted;
+  }
+  .section-title {
+    @apply text-[13px] font-semibold text-fg;
+  }
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-wide text-subtle;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Status / tone chips */
+  .chip {
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-medium;
+  }
+  .tone-grey { color: rgb(var(--t-grey)); background: rgb(var(--t-grey) / 0.12); }
+  .tone-amber { color: rgb(var(--t-amber)); background: rgb(var(--t-amber) / 0.12); }
+  .tone-green { color: rgb(var(--t-green)); background: rgb(var(--t-green) / 0.12); }
+  .tone-blue { color: rgb(var(--t-blue)); background: rgb(var(--t-blue) / 0.12); }
+  .tone-red { color: rgb(var(--t-red)); background: rgb(var(--t-red) / 0.12); }
+  .tone-violet { color: rgb(var(--t-violet)); background: rgb(var(--t-violet) / 0.12); }
+  .dot-grey { background: rgb(var(--t-grey)); }
+  .dot-amber { background: rgb(var(--t-amber)); }
+  .dot-green { background: rgb(var(--t-green)); }
+  .dot-blue { background: rgb(var(--t-blue)); }
+  .dot-red { background: rgb(var(--t-red)); }
+  .text-red { color: rgb(var(--t-red)); }
+  .text-amber { color: rgb(var(--t-amber)); }
+  .text-green { color: rgb(var(--t-green)); }
+  .text-blue { color: rgb(var(--t-blue)); }
+
+  .skeleton {
+    @apply relative overflow-hidden rounded bg-line/70;
+  }
+  .skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgb(var(--surface) / 0.6), transparent);
+    animation: shimmer 1.4s infinite;
+  }
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--line-strong)) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
