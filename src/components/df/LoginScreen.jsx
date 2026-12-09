@@ -38,17 +38,17 @@ export default function LoginScreen() {
         <div className="flex flex-col">
           <Logo size={36} />
           <h1 className="mt-10 text-[26px] font-semibold leading-tight tracking-tight text-fg sm:text-[30px]">
-            Every drawing and requisition, routed to the right desk.
+            Send a file to the right HOD. Get a clear yes or no.
           </h1>
           <p className="mt-3 max-w-md text-[14.5px] leading-relaxed text-muted">
-            {BRAND.product} replaces email chains with one place to store documents, control who sees them, and move
-            them department to department automatically.
+            {BRAND.product} keeps every drawing, requisition, sheet and photo in one place. Send it to any department
+            HOD, and only that HOD can approve or reject it.
           </p>
           <ul className="mt-7 space-y-3 text-[13.5px] text-fg">
             {[
-              [Workflow, 'Configurable approval chains with SLAs per step'],
-              [ShieldCheck, 'Department-level access control and a full audit trail'],
-              [Smartphone, 'Works on site from any phone'],
+              [Workflow, 'Upload any file and send it to the HOD who needs to sign it off'],
+              [ShieldCheck, 'Get notified the moment it is approved or rejected, with the reason'],
+              [Smartphone, 'Find any file in seconds by name, type, project or department'],
             ].map(([Icon, text]) => (
               <li key={text} className="flex items-center gap-3">
                 <span className="flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface">
@@ -81,44 +81,51 @@ export default function LoginScreen() {
           <div className="mb-3 flex items-end justify-between gap-3">
             <div>
               <p className="section-title text-[15px]">Demo: log in as…</p>
-              <p className="text-[12.5px] text-muted">One click. Switch roles any time from the user menu.</p>
+              <p className="text-[12.5px] text-muted">Click any account to sign in, or type its email and password. Password for every account: <strong className="font-mono">{DEMO_PASSWORD}</strong></p>
             </div>
-            <span className="hidden text-[11.5px] text-subtle sm:block">Password for all: {DEMO_PASSWORD}</span>
+            
           </div>
           {error && (
             <div className="mb-3 flex items-center gap-2 rounded-md border border-[rgb(var(--t-red)/0.3)] px-3 py-2 text-[13px] text-red">
               <CircleAlert className="h-4 w-4" /> {error}
             </div>
           )}
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            {DEMO_LOGINS.map((p) => (
-              <button
-                key={p.email}
-                disabled={Boolean(loading)}
-                onClick={() => login({ email: p.email, password: DEMO_PASSWORD }, p.email)}
-                className="card group flex items-center gap-3 p-3 text-left transition-colors hover:border-brand/50 hover:bg-surface-2 cursor-pointer disabled:cursor-wait"
-              >
-                <Avatar name={p.name} size={36} />
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2">
-                    <span className="truncate text-[13.5px] font-medium text-fg">{p.name}</span>
-                    <span className={`chip ${ROLE_TONE[p.role]} py-0 text-[10.5px]`}>{ROLE_LABEL[p.role]}</span>
-                  </span>
-                  <span className="mt-0.5 block">
-                    {p.role === 'ADMIN' ? <span className="text-[12.5px] text-muted">Administration</span> : <DeptTag name={p.department} />}
-                  </span>
-                  <span className="block truncate text-[11.5px] text-subtle">{p.blurb}</span>
-                </span>
-                {loading === p.email ? (
-                  <Loader2 className="h-4 w-4 animate-spin text-subtle" />
-                ) : (
-                  <ArrowRight className="h-4 w-4 text-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-brand" />
-                )}
-              </button>
-            ))}
-          </div>
+          {[
+            ['ADMIN', 'Administrator'],
+            ['HOD', 'Heads of department (approve / reject)'],
+            ['MEMBER', 'Members (upload and send)'],
+          ].map(([role, heading]) => (
+            <div key={role} className="mb-4">
+              <p className="mb-1.5 text-[12px] font-medium uppercase tracking-wide text-subtle">{heading}</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {DEMO_LOGINS.filter((p) => p.role === role).map((p) => (
+                  <button
+                    key={p.email}
+                    disabled={Boolean(loading)}
+                    onClick={() => login({ email: p.email, password: DEMO_PASSWORD }, p.email)}
+                    className="card group flex items-center gap-2.5 p-2.5 text-left transition-colors hover:border-brand/50 hover:bg-surface-2 cursor-pointer disabled:cursor-wait"
+                  >
+                    <Avatar name={p.name} size={32} />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5">
+                        <span className="truncate text-[13px] font-medium text-fg">{p.name}</span>
+                        <span className={`chip ${ROLE_TONE[p.role]} py-0 text-[10px]`}>{ROLE_LABEL[p.role]}</span>
+                      </span>
+                      {p.role !== 'ADMIN' && <span className="block truncate text-[11.5px] text-muted">{p.department}</span>}
+                      <span className="block truncate font-mono text-[11px] text-subtle">{p.email} · {DEMO_PASSWORD}</span>
+                    </span>
+                    {loading === p.email ? (
+                      <Loader2 className="h-4 w-4 animate-spin text-subtle" />
+                    ) : (
+                      <ArrowRight className="h-4 w-4 shrink-0 text-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-brand" />
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
           <p className="mt-4 text-[11.5px] text-subtle">
-            {BRAND.company} · Demo environment with sample data. No real documents are stored.
+            Demo environment with sample data. No real documents are stored.
           </p>
         </div>
       </div>

@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { getUser, loadHods, accessFor, loadPermissions, serializeDoc } from './server';
 import { DEPARTMENT_NAMES, DOC_TYPES, DEMO_PASSWORD, IN_FLIGHT } from './constants';
-import { buildRoute, nextApprovalIndex, HOUR } from './workflow';
+import { HOUR } from './workflow';
 import { seedDocflow } from './seed';
 
 const MAX_FILE_BYTES = 4 * 1024 * 1024; // Vercel functions accept ~4.5 MB request bodies.
@@ -48,7 +48,7 @@ function requireHodAtStep(user, doc) {
   const step = doc.route?.[doc.currentStep];
   if (!IN_FLIGHT.includes(doc.status) || !step) throw new Error('This document is not waiting for a decision.');
   if (user.role !== 'HOD' || user.department !== step.department) {
-    throw new Error(`Only the ${step.department} HOD can act on this step.`);
+    throw new Error(`Only the ${step.department} HOD can approve or reject this document.`);
   }
   return step;
 }
@@ -72,21 +72,43 @@ const categoryOf = (name) => {
 
 // ── Documents ─────────────────────────────────────────────────────────────
 
+// A document goes straight to the HOD of the department the sender picks.
+// Only that HOD can approve or reject it. There is no chain.
+function directRoute(department, slaHours = 48) {
+  return [{ department, mode: 'APPROVAL', slaHours, state: 'current', enteredAt: new Date().toISOString(), at: null, actor: null }];
+}
+
+async function dispatchToHod(user, doc, department) {
+  if (!DEPARTMENT_NAMES.includes(department)) throw new Error('Choose the department to send this to.');
+  const hods = await loadHods();
+  const hod = hods[department];
+  if (!hod) throw new Error(`${department} has no HOD assigned yet. Ask the Admin to assign one.`);
+  const now = new Date();
+  await prisma.document.update({
+    where: { id: doc.id },
+    data: { route: directRoute(department), currentStep: 0, status: 'PENDING', heldSince: now, dueAt: new Date(now.getTime() + 48 * HOUR), finalisedAt: null },
+  });
+  const resubmit = doc.status === 'RETURNED';
+  await log(user.id, doc.id, resubmit ? 'RESUBMITTED' : 'SENT_TO_HOD', `${user.name} ${resubmit ? 'resubmitted' : 'sent'} the document to ${department} HOD – ${hod.name}`);
+  await notify({
+    type: 'ROUTED', recipientId: hod.id, actorId: user.id, documentId: doc.id, channels: ALERT,
+    title: `Needs your approval: ${doc.docCode}`,
+    message: `${user.name} (${user.department}) ${resubmit ? 'resubmitted' : 'sent'} “${doc.title}” to ${department} for approval.`,
+  });
+  return { message: `Sent to ${department} HOD – ${hod.name}. Only they can approve or reject it.`, alert: true };
+}
+
+const titleFromFile = (name) => name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
+
 export const createDocument = action(async (user, formData) => {
-  if (user.role === 'ADMIN') throw new Error('Admins manage the system; documents are raised by department staff.');
-  const docType = String(formData.get('docType'));
-  if (!DOC_TYPES[docType]) throw new Error('Choose a document type.');
-  const title = String(formData.get('title') || '').trim();
-  if (title.length < 4) throw new Error('Give the document a clear title.');
+  if (user.role === 'ADMIN') throw new Error('Admins manage the system; documents are uploaded by department staff.');
+  const docType = DOC_TYPES[String(formData.get('docType'))] ? String(formData.get('docType')) : 'GENERAL';
   const projectId = String(formData.get('projectId') || '');
   const siteId = String(formData.get('siteId') || '');
   const project = await prisma.project.findUnique({ where: { id: projectId }, include: { sites: true } });
   if (!project) throw new Error('Choose a project.');
   const site = project.sites.find((s) => s.id === siteId) || project.sites[0];
-
-  const workflow = await prisma.workflow.findUnique({ where: { docType }, include: { steps: { orderBy: { order: 'asc' } } } });
-  if (!workflow?.steps.length) throw new Error('No workflow is configured for this document type. Ask the Admin.');
-  const route = buildRoute(workflow.steps, user.department);
+  const file = await readFile(formData);
 
   let meta = {};
   if (docType === 'MATERIAL_REQUISITION') {
@@ -101,7 +123,7 @@ export const createDocument = action(async (user, formData) => {
     };
     if (!meta.item || !qty || qty <= 0) throw new Error('Enter the item and a quantity greater than zero.');
     if (!meta.requiredDate) throw new Error('Enter the required-on-site date.');
-  } else {
+  } else if (docType === 'DESIGN_DRAWING') {
     meta = {
       drawingNo: '',
       revision: String(formData.get('revision') || 'A'),
@@ -110,20 +132,29 @@ export const createDocument = action(async (user, formData) => {
     };
   }
 
-  const file = await readFile(formData);
+  // Title is optional: fall back to the file name, then to the item for requisitions.
+  let title = String(formData.get('title') || '').trim();
+  if (!title && file) title = titleFromFile(file.name);
+  if (!title && docType === 'MATERIAL_REQUISITION') title = `${meta.item} – ${meta.qty.toLocaleString('en-IN')} ${meta.unit}`;
+  if (!title) throw new Error('Attach a file or type a title.');
+
   const count = await prisma.document.count({ where: { docType } });
   const docCode = docType === 'MATERIAL_REQUISITION'
     ? `MR-${String(160 + count).padStart(4, '0')}`
-    : `DWG-${project.code}-${String(100 + count).padStart(3, '0')}`;
+    : docType === 'DESIGN_DRAWING'
+      ? `DWG-${project.code}-${String(100 + count).padStart(3, '0')}`
+      : `DOC-${project.code}-${String(100 + count).padStart(3, '0')}`;
   if (docType === 'DESIGN_DRAWING') meta.drawingNo = docCode;
+  if (docType === 'MATERIAL_REQUISITION' && !String(formData.get('title') || '').trim()) title = `${docCode} ${title}`;
 
-  let folder = await prisma.folder.findUnique({ where: { slug: 'docflow' } });
+  const folder = await prisma.folder.findUnique({ where: { slug: 'docflow' } });
   if (!folder) throw new Error('Demo data is missing. Ask the Admin to reset demo data.');
   const fileName = file?.name || `${docCode}.pdf`;
+  const target = String(formData.get('sendTo') || '');
   const doc = await prisma.document.create({
     data: {
       docCode,
-      title: docType === 'MATERIAL_REQUISITION' ? `${docCode} ${meta.item} – ${meta.qty.toLocaleString('en-IN')} ${meta.unit}` : title,
+      title,
       description: String(formData.get('description') || '').trim() || null,
       fileName,
       mimeType: file?.type || 'application/pdf',
@@ -140,7 +171,7 @@ export const createDocument = action(async (user, formData) => {
       docType,
       projectId: project.id,
       siteId: site.id,
-      route,
+      route: DEPARTMENT_NAMES.includes(target) ? [{ department: target, mode: 'APPROVAL', slaHours: 48, state: 'upcoming', enteredAt: null, at: null, actor: null }] : [],
       currentStep: 0,
       meta,
       versions: {
@@ -148,7 +179,7 @@ export const createDocument = action(async (user, formData) => {
           version: 'v1',
           storageKey: file ? 'db' : 'docflow://placeholder',
           sizeBytes: BigInt(file?.size || 0),
-          changeNote: 'Initial issue',
+          changeNote: 'Initial upload',
           fileName,
           mimeType: file?.type || 'application/pdf',
           data: file?.buffer || null,
@@ -157,84 +188,33 @@ export const createDocument = action(async (user, formData) => {
       },
     },
   });
-  await log(user.id, doc.id, 'CREATED', `${user.name} created the document`);
+  await log(user.id, doc.id, 'CREATED', `${user.name} uploaded ${fileName}`);
+  if (String(formData.get('send')) === '1') {
+    const res = await dispatchToHod(user, { ...doc, status: 'DRAFT' }, target);
+    return { id: doc.id, ...res };
+  }
   return { id: doc.id, message: `${docCode} saved as draft.` };
 });
 
-export const sendToHod = action(async (user, id) => {
+export const sendToHod = action(async (user, id, department) => {
   const doc = await getDoc(id);
-  if (!['DRAFT', 'RETURNED'].includes(doc.status)) throw new Error('Only drafts or returned documents can be sent.');
-  if (doc.department !== user.department) throw new Error('Only the originating department can send this document.');
-  const route = doc.route;
-  const step = doc.currentStep;
-  route[step] = { ...route[step], state: 'current', enteredAt: new Date().toISOString(), at: null, actor: null };
-  const hods = await loadHods();
-  const hod = hods[route[step].department];
-  const now = new Date();
-  await prisma.document.update({
-    where: { id },
-    data: {
-      route,
-      status: step === 0 ? 'PENDING' : 'FORWARDED',
-      heldSince: now,
-      dueAt: new Date(now.getTime() + route[step].slaHours * HOUR),
-    },
-  });
-  const resubmit = doc.status === 'RETURNED';
-  await log(user.id, id, resubmit ? 'RESUBMITTED' : 'SENT_TO_HOD', `${resubmit ? 'Resubmitted' : 'Sent'} to ${route[step].department} HOD – ${hod?.name || 'unassigned'}`);
-  if (hod) {
-    await notify({
-      type: 'ROUTED', recipientId: hod.id, actorId: user.id, documentId: id, channels: ALERT,
-      title: `Awaiting your action: ${doc.docCode}`, message: `${user.name} ${resubmit ? 'resubmitted' : 'sent'} ${doc.title}.`,
-    });
-  }
-  return { message: `Sent to ${route[step].department} HOD – ${hod?.name || 'unassigned'}`, alert: true };
+  if (!['DRAFT', 'RETURNED'].includes(doc.status)) throw new Error('This document has already been sent.');
+  if (doc.uploadedById !== user.id && doc.department !== user.department) throw new Error('Only the uploader’s department can send this document.');
+  return dispatchToHod(user, doc, department || doc.route?.[0]?.department);
 });
 
 export const finaliseStep = action(async (user, id, note) => {
   const doc = await getDoc(id);
   const step = requireHodAtStep(user, doc);
-  const route = doc.route;
-  const i = doc.currentStep;
   const now = new Date();
-  route[i] = { ...step, state: 'done', at: now.toISOString(), actor: user.name };
-  const next = nextApprovalIndex(route, i);
-  const hods = await loadHods();
-
-  // Information-only steps between here and the next approval are copied, not held.
-  const infoUntil = next === -1 ? route.length : next;
-  const copied = [];
-  for (let k = i + 1; k < infoUntil; k += 1) {
-    if (route[k].mode === 'INFO') {
-      route[k] = { ...route[k], state: 'notified', enteredAt: now.toISOString(), at: now.toISOString(), actor: hods[route[k].department]?.name || null };
-      copied.push(route[k].department);
-    }
-  }
-
-  await log(user.id, id, 'FINALISED', `Finalised at ${step.department} by ${user.name}${note ? `: “${note}”` : ''}`);
-  for (const dept of copied) {
-    const hod = hods[dept];
-    await log(user.id, id, 'INFO_COPY', `Copied to ${dept} for information – ${hod?.name || 'unassigned'}`);
-    if (hod) await notify({ type: 'INFO_COPY', recipientId: hod.id, actorId: user.id, documentId: id, channels: ['EMAIL'], title: `For information: ${doc.docCode}`, message: `${doc.title} has been shared with ${dept} for information.` });
-  }
-
-  if (next === -1) {
-    await prisma.document.update({ where: { id }, data: { route, status: 'FINALISED', finalisedAt: now, heldSince: null, dueAt: null } });
-    await notify({ type: 'FINALISED', recipientId: doc.uploadedById, actorId: user.id, documentId: id, channels: ALERT, title: `Finalised: ${doc.docCode}`, message: `${doc.title} completed its workflow. Final sign-off by ${user.name}.` });
-    return { message: `${doc.docCode} fully finalised. ${doc.uploadedBy.name} has been notified.`, alert: true };
-  }
-
-  route[next] = { ...route[next], state: 'current', enteredAt: now.toISOString() };
-  const hod = hods[route[next].department];
-  await prisma.document.update({
-    where: { id },
-    data: { route, currentStep: next, status: 'FORWARDED', heldSince: now, dueAt: new Date(now.getTime() + route[next].slaHours * HOUR) },
+  const route = [{ ...step, state: 'done', at: now.toISOString(), actor: user.name }];
+  await prisma.document.update({ where: { id }, data: { route, currentStep: 0, status: 'FINALISED', finalisedAt: now, heldSince: null, dueAt: null } });
+  await log(user.id, id, 'FINALISED', `Approved by ${user.name} (${step.department} HOD)${note ? `: “${note}”` : ''}`);
+  await notify({
+    type: 'FINALISED', recipientId: doc.uploadedById, actorId: user.id, documentId: id, channels: ALERT,
+    title: `Approved: ${doc.docCode}`, message: `${user.name} (${step.department} HOD) approved “${doc.title}”.`,
   });
-  await log(user.id, id, 'AUTO_ROUTED', `Auto-routed to ${route[next].department} HOD – ${hod?.name || 'unassigned'}`);
-  if (hod) {
-    await notify({ type: 'ROUTED', recipientId: hod.id, actorId: user.id, documentId: id, channels: ALERT, title: `Awaiting your action: ${doc.docCode}`, message: `${doc.title} was finalised by ${step.department} and routed to you.` });
-  }
-  return { message: `Auto-routed to ${route[next].department} HOD – ${hod?.name || 'unassigned'}`, alert: true };
+  return { message: `Approved. ${doc.uploadedBy.name} has been notified.`, alert: true };
 });
 
 export const forwardDoc = action(async (user, id, department, note) => {
@@ -262,15 +242,15 @@ export const returnDoc = action(async (user, id, comment) => {
   const doc = await getDoc(id);
   const step = requireHodAtStep(user, doc);
   const text = String(comment || '').trim();
-  if (text.length < 10) throw new Error('Explain what needs to change (at least 10 characters).');
+  if (text.length < 3) throw new Error('Write a short reason for rejecting.');
   const route = doc.route;
   const i = doc.currentStep;
   route[i] = { ...step, state: 'returned', at: new Date().toISOString(), actor: user.name };
   await prisma.document.update({ where: { id }, data: { route, status: 'RETURNED', heldSince: null, dueAt: null } });
   await prisma.comment.create({ data: { documentId: id, authorId: user.id, body: text } });
-  await log(user.id, id, 'RETURNED', `Returned to ${doc.uploadedBy.name} by ${user.name} (${step.department} HOD): “${text}”`);
-  await notify({ type: 'RETURNED', recipientId: doc.uploadedById, actorId: user.id, documentId: id, channels: ALERT, comment: text, title: `Returned: ${doc.title}`, message: `${user.name} (${step.department} HOD) returned ${doc.docCode}: ${text}` });
-  return { message: `Returned to ${doc.uploadedBy.name} with your comments`, alert: true };
+  await log(user.id, id, 'RETURNED', `Rejected by ${user.name} (${step.department} HOD): “${text}”`);
+  await notify({ type: 'RETURNED', recipientId: doc.uploadedById, actorId: user.id, documentId: id, channels: ALERT, comment: text, title: `Rejected: ${doc.docCode}`, message: `${user.name} (${step.department} HOD) rejected “${doc.title}”: ${text}` });
+  return { message: `Rejected. ${doc.uploadedBy.name} has been notified with your reason.`, alert: true };
 });
 
 export const uploadVersion = action(async (user, formData) => {

@@ -16,6 +16,7 @@ export const deptMeta = (name) => DEPARTMENTS.find((d) => d.name === name) || { 
 export const DOC_TYPES = {
   DESIGN_DRAWING: { label: 'Design Drawing', short: 'DWG', prefix: 'DWG' },
   MATERIAL_REQUISITION: { label: 'Material Requisition', short: 'MR', prefix: 'MR' },
+  GENERAL: { label: 'Document', short: 'DOC', prefix: 'DOC' },
 };
 
 export const DEFAULT_WORKFLOWS = {
@@ -34,16 +35,33 @@ export const DEFAULT_WORKFLOWS = {
   ],
 };
 
-// Status colours follow the brief: Draft grey, Pending amber, Finalised green,
-// Forwarded blue, Returned red.
+// Draft grey, Pending amber, Approved green, Rejected red.
+// FORWARDED is kept only so older rows still render.
 export const STATUS = {
   DRAFT: { label: 'Draft', tone: 'grey' },
   PENDING: { label: 'Pending', tone: 'amber' },
-  FORWARDED: { label: 'Forwarded', tone: 'blue' },
-  FINALISED: { label: 'Finalised', tone: 'green' },
-  RETURNED: { label: 'Returned', tone: 'red' },
+  FINALISED: { label: 'Approved', tone: 'green' },
+  RETURNED: { label: 'Rejected', tone: 'red' },
+  FORWARDED: { label: 'Pending', tone: 'amber' },
 };
-export const STATUS_KEYS = Object.keys(STATUS);
+export const STATUS_KEYS = ['DRAFT', 'PENDING', 'FINALISED', 'RETURNED'];
+
+// File kinds for filtering, worked out from the file extension.
+export const FILE_KINDS = {
+  PDF: { label: 'PDF', ext: ['pdf'] },
+  EXCEL: { label: 'Excel', ext: ['xls', 'xlsx', 'xlsm', 'csv', 'ods'] },
+  WORD: { label: 'Word', ext: ['doc', 'docx', 'odt', 'rtf', 'txt'] },
+  IMAGE: { label: 'Image', ext: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'heic', 'tif', 'tiff'] },
+  CAD: { label: 'CAD', ext: ['dwg', 'dxf', 'rvt', 'ifc', 'skp'] },
+  SLIDES: { label: 'PowerPoint', ext: ['ppt', 'pptx', 'odp'] },
+  ARCHIVE: { label: 'Zip', ext: ['zip', 'rar', '7z'] },
+};
+export function fileKind(fileName = '') {
+  const ext = String(fileName).split('.').pop().toLowerCase();
+  for (const [k, v] of Object.entries(FILE_KINDS)) if (v.ext.includes(ext)) return k;
+  return 'OTHER';
+}
+export const fileExt = (fileName = '') => (String(fileName).includes('.') ? String(fileName).split('.').pop().toUpperCase() : 'FILE');
 export const IN_FLIGHT = ['PENDING', 'FORWARDED'];
 
 export const ROLE_LABEL = { ADMIN: 'Admin', HOD: 'HOD', MEMBER: 'Member' };
@@ -51,14 +69,23 @@ export const ROLE_LABEL = { ADMIN: 'Admin', HOD: 'HOD', MEMBER: 'Member' };
 export const DEMO_PASSWORD = 'demo123';
 
 // One-click "Login as…" cards. These accounts are created by the seed.
+// Every demo account. All use DEMO_PASSWORD. Shown on the login screen.
 export const DEMO_LOGINS = [
-  { email: 'admin@apexinfra.example', name: 'Vikram Malhotra', role: 'ADMIN', department: 'Administration', blurb: 'Users, permissions & workflows' },
-  { email: 'hod.design@apexinfra.example', name: 'Ananya Iyer', role: 'HOD', department: 'Design & Engineering', blurb: 'Finalises drawings' },
-  { email: 'hod.planning@apexinfra.example', name: 'Rajesh Kumar', role: 'HOD', department: 'Planning', blurb: 'Second step on every chain' },
-  { email: 'hod.production@apexinfra.example', name: 'Arjun Singh', role: 'HOD', department: 'Production', blurb: 'Raises material requisitions' },
-  { email: 'hod.procurement@apexinfra.example', name: 'Suresh Reddy', role: 'HOD', department: 'Procurement', blurb: 'Approves purchases' },
-  { email: 'hod.quality@apexinfra.example', name: 'Kavita Nair', role: 'HOD', department: 'Quality', blurb: 'Quality gate on drawings' },
-  { email: 'design.member@apexinfra.example', name: 'Rohit Bansal', role: 'MEMBER', department: 'Design & Engineering', blurb: 'Uploads & revises drawings' },
-  { email: 'procurement.member@apexinfra.example', name: 'Pooja Menon', role: 'MEMBER', department: 'Procurement', blurb: 'Limited to own department' },
-  { email: 'production.member@apexinfra.example', name: 'Sanjay Patil', role: 'MEMBER', department: 'Production', blurb: 'Site engineer, Pune' },
+  { email: 'admin@docflow.demo', name: 'Navneet Prakash', role: 'ADMIN', department: 'Administration' },
+  { email: 'hod.design@docflow.demo', name: 'Ananya Iyer', role: 'HOD', department: 'Design & Engineering' },
+  { email: 'hod.planning@docflow.demo', name: 'Rajesh Kumar', role: 'HOD', department: 'Planning' },
+  { email: 'hod.procurement@docflow.demo', name: 'Suresh Reddy', role: 'HOD', department: 'Procurement' },
+  { email: 'hod.production@docflow.demo', name: 'Arjun Singh', role: 'HOD', department: 'Production' },
+  { email: 'hod.quality@docflow.demo', name: 'Kavita Nair', role: 'HOD', department: 'Quality' },
+  { email: 'hod.safety@docflow.demo', name: 'Mohammed Irfan', role: 'HOD', department: 'Safety' },
+  { email: 'hod.logistics@docflow.demo', name: 'Deepak Chauhan', role: 'HOD', department: 'Logistics' },
+  { email: 'design.member@docflow.demo', name: 'Rohit Bansal', role: 'MEMBER', department: 'Design & Engineering' },
+  { email: 'design.member2@docflow.demo', name: 'Sneha Kulkarni', role: 'MEMBER', department: 'Design & Engineering' },
+  { email: 'planning.member@docflow.demo', name: 'Neha Joshi', role: 'MEMBER', department: 'Planning' },
+  { email: 'procurement.member@docflow.demo', name: 'Pooja Menon', role: 'MEMBER', department: 'Procurement' },
+  { email: 'production.member@docflow.demo', name: 'Sanjay Patil', role: 'MEMBER', department: 'Production' },
+  { email: 'production.member2@docflow.demo', name: 'Imran Shaikh', role: 'MEMBER', department: 'Production' },
+  { email: 'quality.member@docflow.demo', name: 'Farhan Qureshi', role: 'MEMBER', department: 'Quality' },
+  { email: 'safety.member@docflow.demo', name: 'Lakshmi Pillai', role: 'MEMBER', department: 'Safety' },
+  { email: 'logistics.member@docflow.demo', name: 'Manoj Yadav', role: 'MEMBER', department: 'Logistics' },
 ];

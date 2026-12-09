@@ -107,9 +107,9 @@ export default async function DashboardPage() {
           tone={mine.some((d) => isOverdue(d, now)) || (user.role === 'ADMIN' && overdue.length) ? 'red' : 'amber'}
           href={user.role === 'ADMIN' ? '/documents?status=overdue' : '/inbox'}
         />
-        <Kpi icon={Send} label="In transit" value={inFlight.length} sub={`${overdue.length} past SLA`} tone="blue" href="/documents?status=inflight" />
-        <Kpi icon={CheckCircle2} label="Finalised this week" value={finalisedWeek.length} sub={`${statusCounts.FINALISED} finalised in total`} tone="green" href="/documents?status=FINALISED" />
-        <Kpi icon={Timer} label="Avg turnaround / step" value={formatDuration(turnaround)} sub="Target SLA: 48h per step" tone="violet" />
+        <Kpi icon={Send} label="Waiting for approval" value={inFlight.length} sub={`${overdue.length} over 48 hours`} tone="blue" href="/documents?status=PENDING" />
+        <Kpi icon={CheckCircle2} label="Approved this week" value={finalisedWeek.length} sub={`${statusCounts.FINALISED} approved in total`} tone="green" href="/documents?status=FINALISED" />
+        <Kpi icon={Timer} label="Avg approval time" value={formatDuration(turnaround)} sub="Target: within 48 hours" tone="violet" />
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-3">
@@ -117,7 +117,7 @@ export default async function DashboardPage() {
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="section-title">Documents by department</h2>
-              <p className="text-[12px] text-subtle">Where each document sits right now, by status</p>
+              <p className="text-[12px] text-subtle">Documents sent to each department, by status</p>
             </div>
             <StatusLegend />
           </div>
@@ -176,7 +176,7 @@ export default async function DashboardPage() {
           <div className="flex items-center justify-between border-b border-line px-4 py-3 sm:px-5">
             <div>
               <h2 className="section-title">{user.role === 'ADMIN' ? 'Overdue across departments' : 'Awaiting your action'}</h2>
-              <p className="text-[12px] text-subtle">SLA is tracked per workflow step</p>
+              <p className="text-[12px] text-subtle">Decide within 48 hours of receiving</p>
             </div>
             <Link href={user.role === 'ADMIN' ? '/documents?status=overdue' : '/inbox'} className="inline-flex items-center gap-1 text-[12.5px] font-medium text-brand hover:underline">
               View all <ArrowRight className="h-3.5 w-3.5" />

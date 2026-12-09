@@ -26,6 +26,7 @@ import { BRAND } from '@/config/brand';
 import { ROLE_LABEL } from '@/lib/docflow/constants';
 import { markNotificationsRead } from '@/lib/docflow/actions';
 import { Avatar, Logo, ToastProvider, timeAgo, useAction } from './ui';
+import FileAssistant from './FileAssistant';
 
 function useClickOutside(ref, onOutside, active) {
   useEffect(() => {
@@ -42,6 +43,7 @@ export default function AppShell({ user, shell, children }) {
       <Shell user={user} shell={shell}>
         {children}
       </Shell>
+      <FileAssistant />
     </ToastProvider>
   );
 }
@@ -94,8 +96,7 @@ function Shell({ user, shell, children }) {
         )}
       </nav>
       <div className="border-t border-line px-4 py-3">
-        <p className="truncate text-[12px] font-medium text-fg">{BRAND.company}</p>
-        <p className="mt-0.5 text-[11px] text-subtle">Demo environment · data resets on request</p>
+        <p className="text-[11px] text-subtle">Demo environment · data resets on request</p>
       </div>
     </div>
   );

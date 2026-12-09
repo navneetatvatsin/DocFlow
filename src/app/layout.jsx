@@ -2,7 +2,7 @@ import './globals.css';
 import { BRAND } from '@/config/brand';
 
 export const metadata = {
-  title: `${BRAND.product} · ${BRAND.company}`,
+  title: BRAND.product,
   description: BRAND.tagline,
 };
 

@@ -2,7 +2,8 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Lock, FileText, ClipboardList } from 'lucide-react';
+import { Lock } from 'lucide-react';
+import { fileExt, fileKind } from '@/lib/docflow/constants';
 import { currentHolder, formatDuration, hoursBetween, isOverdue } from '@/lib/docflow/workflow';
 import { DeptTag, OverdueTag, StatusBadge, TypeTag, timeAgo } from './ui';
 import { RouteDots } from './WorkflowTracker';
@@ -10,9 +11,9 @@ import { RouteDots } from './WorkflowTracker';
 function Holder({ doc }) {
   const dept = currentHolder(doc);
   if (!dept) {
-    if (doc.status === 'RETURNED') return <span className="text-[12.5px] text-muted">With {doc.uploadedBy}</span>;
     if (doc.status === 'DRAFT') return <span className="text-[12.5px] text-subtle">Not sent</span>;
-    return <span className="text-[12.5px] text-subtle">Complete</span>;
+    const to = doc.route?.[0]?.department;
+    return to ? <DeptTag name={to} /> : <span className="text-[12.5px] text-subtle">—</span>;
   }
   return (
     <span className="flex flex-col">
@@ -22,11 +23,13 @@ function Holder({ doc }) {
   );
 }
 
-function DocIcon({ type }) {
-  const Icon = type === 'MATERIAL_REQUISITION' ? ClipboardList : FileText;
+const KIND_TONE = { PDF: 'text-red', EXCEL: 'text-green', WORD: 'text-blue', IMAGE: 'text-amber', CAD: 'text-muted' };
+
+function DocIcon({ doc }) {
+  const ext = fileExt(doc.fileName).slice(0, 4);
   return (
-    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-surface-2">
-      <Icon className="h-4 w-4 text-muted" />
+    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-surface-2" title={doc.fileName}>
+      <span className={`font-mono text-[9.5px] font-bold ${KIND_TONE[fileKind(doc.fileName)] || 'text-muted'}`}>{ext}</span>
     </span>
   );
 }
@@ -38,7 +41,7 @@ export default function DocList({ docs, layout = 'list', access = {} }) {
         {docs.map((d) => (
           <Link key={d.id} href={`/documents/${d.id}`} className="card flex flex-col p-4 transition-colors hover:border-brand/40">
             <div className="flex items-start justify-between gap-2">
-              <DocIcon type={d.docType} />
+              <DocIcon doc={d} />
               <span className="flex items-center gap-1.5">
                 {isOverdue(d) && <OverdueTag />}
                 <StatusBadge status={d.status} />
@@ -69,8 +72,8 @@ export default function DocList({ docs, layout = 'list', access = {} }) {
             <th className="py-2.5 pl-4 pr-3 font-medium">Document</th>
             <th className="px-3 py-2.5 font-medium">Project</th>
             <th className="px-3 py-2.5 font-medium">Status</th>
-            <th className="px-3 py-2.5 font-medium">Currently with</th>
-            <th className="px-3 py-2.5 font-medium">Progress</th>
+            <th className="px-3 py-2.5 font-medium">Sent to</th>
+            <th className="px-3 py-2.5 font-medium">File</th>
             <th className="py-2.5 pl-3 pr-4 text-right font-medium">Updated</th>
           </tr>
         </thead>
@@ -79,7 +82,7 @@ export default function DocList({ docs, layout = 'list', access = {} }) {
             <tr key={d.id} className="group hover:bg-surface-2">
               <td className="py-2.5 pl-4 pr-3">
                 <Link href={`/documents/${d.id}`} className="flex items-center gap-3">
-                  <DocIcon type={d.docType} />
+                  <DocIcon doc={d} />
                   <span className="min-w-0">
                     <span className="block max-w-[380px] truncate font-medium text-fg group-hover:text-brand">{d.title}</span>
                     <span className="flex items-center gap-2 font-mono text-[11.5px] text-subtle">
@@ -101,7 +104,7 @@ export default function DocList({ docs, layout = 'list', access = {} }) {
                 </span>
               </td>
               <td className="px-3 py-2.5"><Holder doc={d} /></td>
-              <td className="px-3 py-2.5"><RouteDots doc={d} /></td>
+              <td className="max-w-[180px] truncate px-3 py-2.5 text-[12px] text-subtle" title={d.fileName}>{d.fileName}</td>
               <td className="num py-2.5 pl-3 pr-4 text-right text-[12.5px] text-muted">{timeAgo(d.updatedAt)}</td>
             </tr>
           ))}
@@ -113,7 +116,7 @@ export default function DocList({ docs, layout = 'list', access = {} }) {
         {docs.map((d) => (
           <li key={d.id}>
             <Link href={`/documents/${d.id}`} className="flex gap-3 px-3.5 py-3 active:bg-surface-2">
-              <DocIcon type={d.docType} />
+              <DocIcon doc={d} />
               <span className="min-w-0 flex-1">
                 <span className="line-clamp-2 text-[13.5px] font-medium text-fg">{d.title}</span>
                 <span className="mt-0.5 flex items-center gap-2 font-mono text-[11px] text-subtle">

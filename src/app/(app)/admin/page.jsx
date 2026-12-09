@@ -10,5 +10,5 @@ export default async function AdminPage({ searchParams }) {
   if (user.role !== 'ADMIN') redirect('/');
   const params = await searchParams;
   const data = await getAdminData();
-  return <AdminPanel {...data} initialTab={params?.tab || 'workflows'} />;
+  return <AdminPanel {...data} initialTab={params?.tab || 'users'} />;
 }

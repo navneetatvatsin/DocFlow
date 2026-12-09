@@ -3,21 +3,39 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ChevronRight, Folder, FolderOpen, LayoutGrid, List, Search, X, Plus, SearchX, FileText, ClipboardList } from 'lucide-react';
-import { DEPARTMENT_NAMES, DOC_TYPES, STATUS, deptMeta } from '@/lib/docflow/constants';
+import { DEPARTMENT_NAMES, DOC_TYPES, STATUS, STATUS_KEYS, FILE_KINDS, deptMeta, fileKind } from '@/lib/docflow/constants';
 import { isOverdue } from '@/lib/docflow/workflow';
 import DocList from './DocList';
 import { EmptyState, PageHeader } from './ui';
 
 const STATUS_FILTERS = [
   { key: 'ALL', label: 'All' },
-  { key: 'inflight', label: 'In transit' },
-  { key: 'overdue', label: 'Overdue' },
-  ...Object.entries(STATUS).map(([key, s]) => ({ key, label: s.label })),
+  ...STATUS_KEYS.map((key) => ({ key, label: STATUS[key].label, tone: STATUS[key].tone })),
+  { key: 'overdue', label: 'Overdue', tone: 'red' },
 ];
+const KIND_FILTERS = [['ALL', 'All files'], ...Object.entries(FILE_KINDS).map(([k, v]) => [k, v.label]), ['OTHER', 'Other']];
+
+function Chip({ active, onClick, children, count }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12.5px] transition-colors cursor-pointer ${
+        active ? 'border-brand bg-brand text-brand-fg' : 'border-line-strong bg-surface text-muted hover:border-brand hover:text-fg'
+      }`}
+    >
+      {children}
+      {count != null && <span className={`num text-[11px] ${active ? 'opacity-80' : 'text-subtle'}`}>{count}</span>}
+    </button>
+  );
+}
 
 export default function Repository({ docs, access, projects, initial, canCreate }) {
   const [q, setQ] = useState(initial.q);
-  const [status, setStatus] = useState(initial.status);
+  const [status, setStatus] = useState(STATUS_FILTERS.some((f) => f.key === initial.status) ? initial.status : 'ALL');
+  const [kind, setKind] = useState('ALL');
+  const [sentTo, setSentTo] = useState('ALL');
+  const [sort, setSort] = useState('new');
   const [sel, setSel] = useState({ project: initial.project, dept: null, type: null });
   const [open, setOpen] = useState(() => new Set(initial.project ? [initial.project] : projects.map((p) => p.id)));
   const [layout, setLayout] = useState('list');
@@ -60,22 +78,41 @@ export default function Repository({ docs, access, projects, initial, canCreate 
     [docs, projects]
   );
 
-  const filtered = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    return docs.filter((d) => {
-      if (sel.project && d.projectId !== sel.project) return false;
-      if (sel.dept && d.department !== sel.dept) return false;
-      if (sel.type && d.docType !== sel.type) return false;
-      if (status === 'inflight' && !['PENDING', 'FORWARDED'].includes(d.status)) return false;
-      if (status === 'overdue' && !isOverdue(d)) return false;
-      if (STATUS[status] && d.status !== status) return false;
-      if (term) {
-        const hay = [d.title, d.docCode, d.projectName, d.projectCode, d.department, d.uploadedBy, d.meta?.item, d.siteName].join(' ').toLowerCase();
-        if (!hay.includes(term)) return false;
-      }
-      return true;
-    });
-  }, [docs, q, status, sel]);
+  // Each filter is applied separately so the chip counts reflect the other filters.
+  const term = q.trim().toLowerCase();
+  const matchBase = (d) => {
+    if (sel.project && d.projectId !== sel.project) return false;
+    if (sel.dept && d.department !== sel.dept) return false;
+    if (sel.type && d.docType !== sel.type) return false;
+    if (sentTo !== 'ALL' && d.route?.[0]?.department !== sentTo) return false;
+    if (term) {
+      const words = term.split(/\s+/);
+      const hay = [d.title, d.docCode, d.fileName, d.projectName, d.projectCode, d.department, d.uploadedBy, d.meta?.item, d.siteName, d.route?.[0]?.department, STATUS[d.status]?.label, FILE_KINDS[fileKind(d.fileName)]?.label]
+        .join(' ')
+        .toLowerCase();
+      if (!words.every((w) => hay.includes(w))) return false;
+    }
+    return true;
+  };
+  const matchStatus = (d) => (status === 'ALL' ? true : status === 'overdue' ? isOverdue(d) : d.status === status || (status === 'PENDING' && d.status === 'FORWARDED'));
+  const matchKind = (d) => kind === 'ALL' || fileKind(d.fileName) === kind;
+  const base = docs.filter(matchBase);
+  const statusCount = (key) => base.filter(matchKind).filter((d) => (key === 'ALL' ? true : key === 'overdue' ? isOverdue(d) : d.status === key || (key === 'PENDING' && d.status === 'FORWARDED'))).length;
+  const kindCount = (key) => base.filter(matchStatus).filter((d) => key === 'ALL' || fileKind(d.fileName) === key).length;
+  const filtered = base
+    .filter(matchStatus)
+    .filter(matchKind)
+    .sort((a, b) =>
+      sort === 'name' ? a.title.localeCompare(b.title) : sort === 'old' ? new Date(a.updatedAt) - new Date(b.updatedAt) : new Date(b.updatedAt) - new Date(a.updatedAt)
+    );
+  const activeFilters = (status !== 'ALL') + (kind !== 'ALL') + (sentTo !== 'ALL') + !!term + !!sel.project;
+  const clearAll = () => {
+    setQ('');
+    setStatus('ALL');
+    setKind('ALL');
+    setSentTo('ALL');
+    setSel({ project: null, dept: null, type: null });
+  };
 
   const crumb = [
     sel.project && projects.find((p) => p.id === sel.project)?.name,
@@ -166,7 +203,7 @@ export default function Repository({ docs, access, projects, initial, canCreate 
     <>
       <PageHeader
         title="Documents"
-        subtitle="Every drawing and requisition across projects, sites and departments."
+        subtitle="Find any file by name, type, status, department or project."
         actions={
           canCreate && (
             <Link href="/documents/new" className="btn-primary">
@@ -187,17 +224,23 @@ export default function Repository({ docs, access, projects, initial, canCreate 
             </button>
             <div className="relative min-w-[200px] flex-1">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by title, code, item, uploader…" className="input py-1.5 pl-8" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search file name, title, code, person, department…" className="input py-1.5 pl-8" autoFocus={!!initial.q} />
               {q && (
                 <button onClick={() => setQ('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-subtle hover:text-fg cursor-pointer" aria-label="Clear">
                   <X className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>
-            <select value={status} onChange={(e) => setStatus(e.target.value)} className="input w-auto py-1.5 pr-8" aria-label="Status">
-              {STATUS_FILTERS.map((f) => (
-                <option key={f.key} value={f.key}>{f.label}</option>
+            <select value={sentTo} onChange={(e) => setSentTo(e.target.value)} className="input w-auto py-1.5 pr-8" aria-label="Sent to">
+              <option value="ALL">Sent to: any department</option>
+              {DEPARTMENT_NAMES.map((d) => (
+                <option key={d} value={d}>Sent to: {d}</option>
               ))}
+            </select>
+            <select value={sort} onChange={(e) => setSort(e.target.value)} className="input w-auto py-1.5 pr-8" aria-label="Sort">
+              <option value="new">Newest first</option>
+              <option value="old">Oldest first</option>
+              <option value="name">Name A–Z</option>
             </select>
             <div className="inline-flex rounded-md border border-line-strong bg-surface p-0.5">
               {[['list', List], ['grid', LayoutGrid]].map(([key, Icon]) => (
@@ -211,6 +254,31 @@ export default function Repository({ docs, access, projects, initial, canCreate 
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">
+            {STATUS_FILTERS.map((f) => (
+              <Chip key={f.key} active={status === f.key} onClick={() => setStatus(f.key)} count={statusCount(f.key)}>
+                {f.tone && <span className={`h-1.5 w-1.5 rounded-full dot-${f.tone}`} />}
+                {f.label}
+              </Chip>
+            ))}
+          </div>
+          <div className="mb-3 flex gap-1.5 overflow-x-auto pb-1">
+            {KIND_FILTERS.map(([k, label]) => {
+              const n = kindCount(k);
+              if (k !== 'ALL' && n === 0 && kind !== k) return null;
+              return (
+                <Chip key={k} active={kind === k} onClick={() => setKind(k)} count={n}>
+                  {label}
+                </Chip>
+              );
+            })}
+            {activeFilters > 0 && (
+              <button onClick={clearAll} className="ml-1 shrink-0 text-[12.5px] text-brand hover:underline cursor-pointer">
+                Clear all filters
+              </button>
+            )}
           </div>
 
           {treeOpen && <div className="card mb-3 p-2.5 lg:hidden">{treeEl}</div>}
@@ -228,7 +296,7 @@ export default function Repository({ docs, access, projects, initial, canCreate 
           </div>
 
           {filtered.length ? (
-            <div className="animate-fade-in" key={`${layout}-${sel.project}-${sel.dept}-${sel.type}-${status}`}>
+            <div className="animate-fade-in" key={`${layout}-${sel.project}-${sel.dept}-${sel.type}-${status}-${kind}-${sentTo}`}>
               <DocList docs={filtered} layout={layout} access={access} />
             </div>
           ) : (
@@ -236,16 +304,9 @@ export default function Repository({ docs, access, projects, initial, canCreate 
               <EmptyState
                 icon={SearchX}
                 title="No documents match"
-                body="Try a different folder, status or search term."
+                body="Try a different folder, file type, status or search term."
                 action={
-                  <button
-                    className="btn-secondary"
-                    onClick={() => {
-                      setQ('');
-                      setStatus('ALL');
-                      setSel({ project: null, dept: null, type: null });
-                    }}
-                  >
+                  <button className="btn-secondary" onClick={clearAll}>
                     Clear filters
                   </button>
                 }

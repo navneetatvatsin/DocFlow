@@ -3,7 +3,7 @@
 import React from 'react';
 import { Download, FileQuestion } from 'lucide-react';
 import { BRAND } from '@/config/brand';
-import { DOC_TYPES } from '@/lib/docflow/constants';
+import { DOC_TYPES, fileExt } from '@/lib/docflow/constants';
 import { formatDate } from './ui';
 
 /**
@@ -30,6 +30,15 @@ export default function DocPreview({ doc, version, height = 520 }) {
       </div>
     );
   }
+  if (doc.docType === 'GENERAL') {
+    return (
+      <div className="flex flex-col items-center justify-center rounded border border-dashed border-line-strong py-14 text-center">
+        <span className="flex h-14 w-12 items-center justify-center rounded border border-line-strong bg-surface-2 font-mono text-[11px] font-semibold text-muted">{fileExt(version?.fileName || doc.fileName)}</span>
+        <p className="mt-3 text-[13px] font-medium text-fg">{version?.fileName || doc.fileName}</p>
+        <p className="mt-1 text-[12px] text-subtle">Sample record. Files you upload open here or download in one click.</p>
+      </div>
+    );
+  }
   return doc.docType === 'MATERIAL_REQUISITION' ? <RequisitionSheet doc={doc} version={version} /> : <DrawingSheet doc={doc} version={version} />;
 }
 
@@ -41,9 +50,9 @@ function hash(str) {
 
 function stampFor(status) {
   if (status === 'FINALISED') return { text: 'APPROVED FOR CONSTRUCTION', color: '#15803d' };
-  if (status === 'RETURNED') return { text: 'RETURNED – REVISE & RESUBMIT', color: '#b91c1c' };
+  if (status === 'RETURNED') return { text: 'REJECTED – REVISE & RESEND', color: '#b91c1c' };
   if (status === 'DRAFT') return { text: 'DRAFT – NOT FOR CONSTRUCTION', color: '#64748b' };
-  return { text: 'ISSUED FOR REVIEW', color: '#1d4ed8' };
+  return { text: 'SENT FOR APPROVAL', color: '#1d4ed8' };
 }
 
 function DrawingSheet({ doc, version }) {
@@ -110,7 +119,7 @@ function DrawingSheet({ doc, version }) {
         {/* title block */}
         <g fontFamily="Segoe UI, Arial, sans-serif" fill="#0f172a">
           <rect x="610" y="16" width="174" height={H - 32} fill="white" stroke="currentColor" strokeWidth="0.8" />
-          <text x="622" y="40" fontSize="11" fontWeight="700">{BRAND.company}</text>
+          <text x="622" y="40" fontSize="11" fontWeight="700">{BRAND.product}</text>
           <text x="622" y="54" fontSize="8" fill="#64748b">Engineering & Construction</text>
           <line x1="610" y1="66" x2="784" y2="66" stroke="currentColor" strokeWidth="0.6" />
           <text x="622" y="82" fontSize="7.5" fill="#64748b">PROJECT</text>
@@ -165,7 +174,7 @@ function RequisitionSheet({ doc, version }) {
       <div className="min-w-[520px]">
         <div className="flex items-start justify-between border-b-2 border-slate-800 pb-3">
           <div>
-            <p className="text-[15px] font-bold">{BRAND.company}</p>
+            <p className="text-[15px] font-bold">{BRAND.product}</p>
             <p className="text-[11px] text-slate-500">Stores & Procurement</p>
           </div>
           <div className="text-right">

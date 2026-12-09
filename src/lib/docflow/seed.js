@@ -5,10 +5,10 @@ import crypto from 'crypto';
 import { DEPARTMENTS, DEFAULT_WORKFLOWS, DEMO_PASSWORD } from './constants.js';
 import { buildRoute, nextApprovalIndex, HOUR } from './workflow.js';
 
-const DOMAIN = 'apexinfra.example';
+const DOMAIN = 'docflow.demo';
 
 const USERS = [
-  { id: 'df-admin', name: 'Vikram Malhotra', email: `admin@${DOMAIN}`, role: 'ADMIN', department: 'Administration', title: 'DMS Administrator' },
+  { id: 'df-admin', name: 'Navneet Prakash', email: `admin@${DOMAIN}`, role: 'ADMIN', department: 'Administration', title: 'DMS Administrator' },
   { id: 'df-hod-des', name: 'Ananya Iyer', email: `hod.design@${DOMAIN}`, role: 'HOD', department: 'Design & Engineering', title: 'Head of Design' },
   { id: 'df-hod-pln', name: 'Rajesh Kumar', email: `hod.planning@${DOMAIN}`, role: 'HOD', department: 'Planning', title: 'Head of Planning' },
   { id: 'df-hod-prc', name: 'Suresh Reddy', email: `hod.procurement@${DOMAIN}`, role: 'HOD', department: 'Procurement', title: 'Head of Procurement' },
@@ -17,14 +17,14 @@ const USERS = [
   { id: 'df-hod-saf', name: 'Mohammed Irfan', email: `hod.safety@${DOMAIN}`, role: 'HOD', department: 'Safety', title: 'Head of Safety' },
   { id: 'df-hod-log', name: 'Deepak Chauhan', email: `hod.logistics@${DOMAIN}`, role: 'HOD', department: 'Logistics', title: 'Head of Logistics' },
   { id: 'df-mem-des1', name: 'Rohit Bansal', email: `design.member@${DOMAIN}`, role: 'MEMBER', department: 'Design & Engineering', title: 'Senior Design Engineer' },
-  { id: 'df-mem-des2', name: 'Sneha Kulkarni', email: `sneha.kulkarni@${DOMAIN}`, role: 'MEMBER', department: 'Design & Engineering', title: 'Structural Engineer' },
-  { id: 'df-mem-pln', name: 'Neha Joshi', email: `neha.joshi@${DOMAIN}`, role: 'MEMBER', department: 'Planning', title: 'Planning Engineer' },
+  { id: 'df-mem-des2', name: 'Sneha Kulkarni', email: `design.member2@${DOMAIN}`, role: 'MEMBER', department: 'Design & Engineering', title: 'Structural Engineer' },
+  { id: 'df-mem-pln', name: 'Neha Joshi', email: `planning.member@${DOMAIN}`, role: 'MEMBER', department: 'Planning', title: 'Planning Engineer' },
   { id: 'df-mem-prc', name: 'Pooja Menon', email: `procurement.member@${DOMAIN}`, role: 'MEMBER', department: 'Procurement', title: 'Purchase Officer' },
   { id: 'df-mem-prd1', name: 'Sanjay Patil', email: `production.member@${DOMAIN}`, role: 'MEMBER', department: 'Production', title: 'Site Engineer' },
-  { id: 'df-mem-prd2', name: 'Imran Shaikh', email: `imran.shaikh@${DOMAIN}`, role: 'MEMBER', department: 'Production', title: 'Site Engineer' },
-  { id: 'df-mem-qa', name: 'Farhan Qureshi', email: `farhan.qureshi@${DOMAIN}`, role: 'MEMBER', department: 'Quality', title: 'QA/QC Engineer' },
-  { id: 'df-mem-saf', name: 'Lakshmi Pillai', email: `lakshmi.pillai@${DOMAIN}`, role: 'MEMBER', department: 'Safety', title: 'Safety Officer' },
-  { id: 'df-mem-log', name: 'Manoj Yadav', email: `manoj.yadav@${DOMAIN}`, role: 'MEMBER', department: 'Logistics', title: 'Logistics Coordinator' },
+  { id: 'df-mem-prd2', name: 'Imran Shaikh', email: `production.member2@${DOMAIN}`, role: 'MEMBER', department: 'Production', title: 'Site Engineer' },
+  { id: 'df-mem-qa', name: 'Farhan Qureshi', email: `quality.member@${DOMAIN}`, role: 'MEMBER', department: 'Quality', title: 'QA/QC Engineer' },
+  { id: 'df-mem-saf', name: 'Lakshmi Pillai', email: `safety.member@${DOMAIN}`, role: 'MEMBER', department: 'Safety', title: 'Safety Officer' },
+  { id: 'df-mem-log', name: 'Manoj Yadav', email: `logistics.member@${DOMAIN}`, role: 'MEMBER', department: 'Logistics', title: 'Logistics Coordinator' },
 ];
 
 const HOD_OF = Object.fromEntries(USERS.filter((u) => u.role === 'HOD').map((u) => [u.department, u]));
@@ -125,6 +125,30 @@ const MRS = [
   ['BBF', 'MR-0159', 'Thermoplastic Road Marking Paint', 6, 'MT', 'at:2', 22, {}],
 ];
 
+// [project, title, ext, creatorId, sendTo, outcome, ageHours, extras]
+const GENERAL_DOCS = [
+  ['KMSP', 'Site progress photos – Week 48', 'jpg', 'df-mem-prd1', 'Planning', 'final', 50, {}],
+  ['KMSP', 'BOQ Civil Works Rev 3', 'xlsx', 'df-mem-pln', 'Procurement', 'pending', 10, {}],
+  ['PWB', 'Vendor comparison – PEB structure', 'xlsx', 'df-mem-prc', 'Procurement', 'pending', 58, { overdue: true }],
+  ['PWB', 'Minutes of site meeting 02 Dec', 'docx', 'df-mem-pln', 'Planning', 'final', 100, {}],
+  ['BBF', 'Concrete cube test results – Span 6', 'xlsx', 'df-mem-qa', 'Quality', 'pending', 20, {}],
+  ['BBF', 'Safety audit report – November', 'pdf', 'df-mem-saf', 'Safety', 'returned', 30, { comment: 'Add the photos of the near-miss at Ramp 2 and resubmit.' }],
+  ['PWB', 'Dock area site photo', 'png', 'df-mem-prd2', 'Production', 'draft', 3, {}],
+  ['KMSP', 'Method statement – Viaduct launching', 'docx', 'df-mem-des2', 'Design & Engineering', 'final', 180, {}],
+  ['BBF', 'Material dispatch schedule – December', 'xlsx', 'df-mem-log', 'Logistics', 'pending', 6, {}],
+  ['KMSP', 'Electrical single line diagram', 'dwg', 'df-mem-des1', 'Quality', 'pending', 30, {}],
+];
+
+const MIME = {
+  pdf: 'application/pdf', jpg: 'image/jpeg', png: 'image/png',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  dwg: 'application/acad',
+};
+const CATEGORY = { pdf: 'PDF', jpg: 'IMAGE', png: 'IMAGE', xlsx: 'EXCEL', docx: 'WORD', dwg: 'OTHER' };
+const DRAWING_TARGETS = ['Design & Engineering', 'Planning', 'Quality', 'Production', 'Design & Engineering', 'Planning'];
+const MR_TARGETS = ['Production', 'Procurement', 'Planning', 'Logistics', 'Procurement', 'Safety'];
+
 const CHANGE_NOTES = [
   'Initial issue for review',
   'Revised dimensions per site survey',
@@ -193,7 +217,7 @@ function simulate({ route, outcome, ageHours, overdue, creator, rand, now }) {
   events.push({ at: T(marks.created), userId: creator.id, action: 'CREATED', details: `${creator.name} created the document` });
   if (kind === 'draft') return { route: r, status, currentStep, heldSince, dueAt, finalisedAt, events, createdAt: T(marks.created) };
 
-  events.push({ at: T(marks.submitted), userId: creator.id, action: 'SENT_TO_HOD', details: `Sent to ${route[0].department} HOD – ${HOD_OF[route[0].department].name}` });
+  events.push({ at: T(marks.submitted), userId: creator.id, action: 'SENT_TO_HOD', details: `${creator.name} sent the document to ${route[0].department} HOD – ${HOD_OF[route[0].department].name}` });
 
   for (let i = 0; i <= lastIndex; i += 1) {
     const step = r[i];
@@ -218,13 +242,13 @@ function simulate({ route, outcome, ageHours, overdue, creator, rand, now }) {
       step.state = 'returned';
       step.at = T(stepTimes[i].leaves).toISOString();
       step.actor = hod.name;
-      events.push({ at: T(stepTimes[i].leaves), userId: hod.id, action: 'RETURNED', details: `Returned to ${creator.name} by ${hod.name} (${step.department} HOD)` });
+      events.push({ at: T(stepTimes[i].leaves), userId: hod.id, action: 'RETURNED', details: `Rejected by ${hod.name} (${step.department} HOD)` });
       continue;
     }
     step.state = 'done';
     step.at = T(stepTimes[i].leaves).toISOString();
     step.actor = hod.name;
-    events.push({ at: T(stepTimes[i].leaves), userId: hod.id, action: 'FINALISED', details: `Finalised at ${step.department} by ${hod.name}` });
+    events.push({ at: T(stepTimes[i].leaves), userId: hod.id, action: 'FINALISED', details: `Approved by ${hod.name} (${step.department} HOD)` });
     const next = nextApprovalIndex(r, i);
     if (next !== -1) {
       const nextHod = HOD_OF[r[next].department];
@@ -271,8 +295,8 @@ export async function seedDocflow(prisma, { log = () => {} } = {}) {
   const passwordHash = bcrypt.hashSync(DEMO_PASSWORD, 8);
   for (const u of USERS) {
     await prisma.user.upsert({
-      where: { email: u.email },
-      update: { name: u.name, role: u.role, department: u.department, title: u.title, passwordHash, active: true },
+      where: { id: u.id },
+      update: { name: u.name, email: u.email, role: u.role, department: u.department, title: u.title, passwordHash, active: true },
       create: { ...u, passwordHash },
     });
   }
@@ -355,14 +379,16 @@ export async function seedDocflow(prisma, { log = () => {} } = {}) {
   const notifications = [];
   let dwgCounter = 11;
 
-  const addDoc = ({ projectCode, docType, title, docCode, outcome, ageHours, extras, creator, meta, fileBase }) => {
+  const addDoc = ({ projectCode, docType, title, docCode, outcome, ageHours, extras, creator, meta, fileBase, sendTo, ext = 'pdf' }) => {
     const project = projects[projectCode];
     const site = project.sites.find((s) => s.kind === 'SITE');
-    const route = buildRoute(workflowSteps[docType], creator.department);
+    const route = [{ department: sendTo, mode: 'APPROVAL', slaHours: 48, state: 'upcoming', enteredAt: null, at: null, actor: null }];
+    if (outcome.startsWith('at:')) outcome = 'pending';
+    if (outcome.startsWith('returned')) outcome = 'returned:0';
     const sim = simulate({ route, outcome, ageHours, overdue: extras.overdue, creator, rand, now });
     const docId = id();
     const nVersions = extras.versions || 1;
-    const fileName = `${fileBase}.pdf`;
+    const fileName = `${fileBase}.${ext}`;
     const size = 180000 + Math.floor(rand() * 3800000);
 
     docs.push({
@@ -370,8 +396,8 @@ export async function seedDocflow(prisma, { log = () => {} } = {}) {
       docCode,
       title,
       fileName,
-      mimeType: 'application/pdf',
-      category: 'PDF',
+      mimeType: MIME[ext],
+      category: CATEGORY[ext],
       sizeBytes: BigInt(size),
       storageKey: 'docflow://placeholder',
       checksum: `seed-${docCode}`,
@@ -394,7 +420,9 @@ export async function seedDocflow(prisma, { log = () => {} } = {}) {
       meta: meta || null,
       description: docType === 'DESIGN_DRAWING'
         ? `${title} for ${project.name}. Issued for review and construction.`
-        : `Material requisition for ${project.name}, ${site.name}.`,
+        : docType === 'MATERIAL_REQUISITION'
+          ? `Material requisition for ${project.name}, ${site.name}.`
+          : null,
     });
 
     for (let v = 1; v <= nVersions; v += 1) {
@@ -405,8 +433,8 @@ export async function seedDocflow(prisma, { log = () => {} } = {}) {
         storageKey: 'docflow://placeholder',
         sizeBytes: BigInt(size - (nVersions - v) * 41000),
         changeNote: CHANGE_NOTES[v - 1],
-        fileName: v === nVersions ? fileName : `${fileBase}_v${v}.pdf`,
-        mimeType: 'application/pdf',
+        fileName: v === nVersions ? fileName : `${fileBase}_v${v}.${ext}`,
+        mimeType: MIME[ext],
         authorName: creator.name,
         createdAt: new Date(sim.createdAt.getTime() + (v - 1) * 20 * 60 * 1000),
       });
@@ -428,7 +456,7 @@ export async function seedDocflow(prisma, { log = () => {} } = {}) {
       audit.find((a) => a.documentId === docId && a.action === 'RETURNED').details += `: “${extras.comment}”`;
       notifications.push({
         id: id(), type: 'RETURNED', recipientId: creator.id, actorId: hod.id, documentId: docId,
-        title: `Returned: ${title}`, message: `${hod.name} (${step.department} HOD) returned ${docCode}: ${extras.comment}`,
+        title: `Rejected: ${docCode}`, message: `${hod.name} (${step.department} HOD) rejected “${title}”: ${extras.comment}`,
         comment: extras.comment, channels: ['EMAIL', 'WHATSAPP'], read: false, createdAt: at,
       });
     }
@@ -439,14 +467,14 @@ export async function seedDocflow(prisma, { log = () => {} } = {}) {
       const hod = HOD_OF[step.department];
       notifications.push({
         id: id(), type: 'ROUTED', recipientId: hod.id, actorId: creator.id, documentId: docId,
-        title: `Awaiting your action: ${docCode}`, message: `${title} is waiting for ${step.department} HOD sign-off.`,
+        title: `Needs your approval: ${docCode}`, message: `${creator.name} (${creator.department}) sent “${title}” to ${step.department} for approval.`,
         channels: ['EMAIL', 'WHATSAPP'], read: ageHours > 40, createdAt: new Date(step.enteredAt),
       });
     }
     if (sim.status === 'FINALISED') {
       notifications.push({
         id: id(), type: 'FINALISED', recipientId: creator.id, documentId: docId,
-        title: `Finalised: ${docCode}`, message: `${title} completed its workflow.`,
+        title: `Approved: ${docCode}`, message: `${HOD_OF[sim.route[0].department].name} (${sim.route[0].department} HOD) approved “${title}”.`,
         channels: ['EMAIL'], read: true, createdAt: sim.finalisedAt,
       });
     }
@@ -470,7 +498,7 @@ export async function seedDocflow(prisma, { log = () => {} } = {}) {
     const creator = USERS.find((u) => u.id === (i % 3 === 2 ? 'df-mem-des2' : 'df-mem-des1'));
     const docCode = `DWG-${projectCode}-${String(dwgCounter++).padStart(3, '0')}`;
     addDoc({
-      projectCode, docType: 'DESIGN_DRAWING', title, docCode, outcome, ageHours, extras, creator,
+      projectCode, docType: 'DESIGN_DRAWING', title, docCode, outcome, ageHours, extras, creator, sendTo: DRAWING_TARGETS[i % DRAWING_TARGETS.length],
       fileBase: `${docCode}_${title.split('–')[0].trim().replace(/[^A-Za-z0-9]+/g, '_')}`,
       meta: { drawingNo: docCode, revision: (title.match(/Rev ([A-Z])/) || [])[1] || 'A', scale: ['1:50', '1:100', '1:20'][i % 3], discipline: ['Architectural', 'Structural', 'MEP'][i % 3] },
     });
@@ -484,9 +512,18 @@ export async function seedDocflow(prisma, { log = () => {} } = {}) {
     addDoc({
       projectCode, docType: 'MATERIAL_REQUISITION',
       title: `${mrNo} ${item} – ${qty.toLocaleString('en-IN')} ${unit}`,
-      docCode: mrNo, outcome, ageHours, extras, creator,
+      docCode: mrNo, outcome, ageHours, extras, creator, sendTo: MR_TARGETS[i % MR_TARGETS.length],
       fileBase: `${mrNo}_${item.replace(/[^A-Za-z0-9]+/g, '_')}`,
       meta: { item, qty, unit, requiredDate, site: `${site.name}, ${site.city}`, costCode: `${projectCode}-MAT-${100 + i}` },
+    });
+  });
+
+  GENERAL_DOCS.forEach(([projectCode, title, ext, creatorId, sendTo, outcome, ageHours, extras], i) => {
+    const creator = USERS.find((u) => u.id === creatorId);
+    const docCode = `DOC-${projectCode}-${String(101 + i).padStart(3, '0')}`;
+    addDoc({
+      projectCode, docType: 'GENERAL', title, docCode, outcome, ageHours, extras, creator, sendTo, ext,
+      fileBase: title.replace(/[^A-Za-z0-9]+/g, '_').replace(/_+$/, ''), meta: {},
     });
   });
 

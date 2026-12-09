@@ -54,7 +54,6 @@ export function Logo({ size = 32, withText = true, subtitle = true }) {
       {withText && (
         <span className="min-w-0 leading-tight">
           <span className="block text-[15px] font-semibold text-fg">{BRAND.product}</span>
-          {subtitle && <span className="block truncate text-[11px] text-subtle">{BRAND.companyShort}</span>}
         </span>
       )}
     </span>

@@ -132,9 +132,10 @@ export default async function InboxPage() {
       <>
         <PageHeader title="My Inbox" subtitle="Documents that need something from you, and where your submissions are now." />
         <div className="space-y-4">
-          <Section icon={CornerUpLeft} tone="red" title="Returned to you" docs={returned} notes={notes} now={now} empty="Nothing has been returned." />
+          <Section icon={CornerUpLeft} tone="red" title="Rejected – needs your attention" docs={returned} notes={notes} now={now} empty="Nothing has been rejected." />
           <Section icon={FileEdit} tone="grey" title="Drafts not yet sent" docs={drafts} now={now} empty="No drafts." />
-          <Section icon={CheckCircle2} tone="blue" title="Your submissions in progress" docs={inFlight} now={now} empty="Nothing in progress." />
+          <Section icon={CheckCircle2} tone="blue" title="Waiting for HOD approval" docs={inFlight} now={now} empty="Nothing waiting." />
+          <Section icon={CheckCircle2} tone="green" title="Approved" docs={docs.filter((d) => d.uploadedById === user.id && d.status === 'FINALISED').slice(0, 8)} now={now} empty="Nothing approved yet." />
         </div>
       </>
     );

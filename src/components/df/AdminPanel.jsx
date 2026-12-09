@@ -25,7 +25,6 @@ import { createUser, resetDemoData, resolveAccessRequest, saveWorkflow, setPermi
 import { Avatar, DeptTag, EmptyState, Modal, PageHeader, formatDate, timeAgo, useAction } from './ui';
 
 const TABS = [
-  ['workflows', GitBranch, 'Workflows'],
   ['users', Users, 'Users'],
   ['permissions', Grid3x3, 'Access matrix'],
   ['requests', KeyRound, 'Access requests'],
@@ -34,7 +33,7 @@ const TABS = [
 
 export default function AdminPanel({ workflows, users, permissions, requests, initialTab }) {
   const router = useRouter();
-  const [tab, setTab] = useState(TABS.some((t) => t[0] === initialTab) ? initialTab : 'workflows');
+  const [tab, setTab] = useState(TABS.some((t) => t[0] === initialTab) ? initialTab : 'users');
   const { run, busyKey } = useAction();
   const [confirmReset, setConfirmReset] = useState(false);
   const pending = requests.filter((r) => r.status === 'PENDING').length;
@@ -48,7 +47,7 @@ export default function AdminPanel({ workflows, users, permissions, requests, in
     <div className="animate-fade-in">
       <PageHeader
         title="Administration"
-        subtitle="Approval routes, people, and who can see which department's documents."
+        subtitle="People, HODs, and who can see which department's documents."
         actions={
           <button className="btn-secondary" onClick={() => setConfirmReset(true)}>
             <RotateCcw className="h-4 w-4" /> Reset demo data
@@ -70,14 +69,6 @@ export default function AdminPanel({ workflows, users, permissions, requests, in
         ))}
       </div>
 
-      {tab === 'workflows' && (
-        <div className="grid gap-4 xl:grid-cols-2">
-          {workflows
-            .slice()
-            .sort((a, b) => a.docType.localeCompare(b.docType))
-            .map((w) => <WorkflowBuilder key={w.id + w.updatedAt} workflow={w} />)}
-        </div>
-      )}
       {tab === 'users' && <UsersTab users={users} />}
       {tab === 'permissions' && <PermissionMatrix permissions={permissions} />}
       {tab === 'requests' && <Requests requests={requests} />}

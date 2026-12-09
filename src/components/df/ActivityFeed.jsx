@@ -4,13 +4,13 @@ import { Avatar, timeAgo } from './ui';
 
 const ACTION_LABEL = {
   CREATED: 'created',
-  SENT_TO_HOD: 'sent for review',
-  RESUBMITTED: 'resubmitted',
+  SENT_TO_HOD: 'sent for approval',
+  RESUBMITTED: 'sent again',
   VIEWED: 'viewed',
-  FINALISED: 'finalised',
+  FINALISED: 'approved',
   AUTO_ROUTED: 'auto-routed',
   FORWARDED: 'forwarded',
-  RETURNED: 'returned',
+  RETURNED: 'rejected',
   INFO_COPY: 'copied for info',
   COMMENTED: 'commented on',
   VERSION_UPLOADED: 'uploaded a version of',

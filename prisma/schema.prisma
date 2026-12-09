@@ -31,6 +31,7 @@ enum DocStatus {
 enum DocType {
   DESIGN_DRAWING
   MATERIAL_REQUISITION
+  GENERAL
 }
 
 enum StepMode {

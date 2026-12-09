@@ -6,7 +6,6 @@ import {
   ChevronRight,
   Send,
   CheckCircle2,
-  Forward,
   CornerUpLeft,
   Upload,
   Loader2,
@@ -22,12 +21,11 @@ import {
   MessageCircle,
   Lock,
 } from 'lucide-react';
-import { DOC_TYPES, deptMeta, DEPARTMENT_NAMES } from '@/lib/docflow/constants';
-import { isOverdue, nextApprovalIndex } from '@/lib/docflow/workflow';
+import { DOC_TYPES, DEPARTMENT_NAMES, fileExt } from '@/lib/docflow/constants';
+import { isOverdue } from '@/lib/docflow/workflow';
 import {
   addComment,
   finaliseStep,
-  forwardDoc,
   restoreVersion,
   returnDoc,
   sendToHod,
@@ -60,16 +58,14 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
   const isHodHere = inFlight && user.role === 'HOD' && user.department === step?.department;
   const canEdit = access === 'EDIT' && user.role !== 'ADMIN';
   const canSend = canEdit && user.department === doc.department && ['DRAFT', 'RETURNED'].includes(doc.status);
-  const nextIdx = nextApprovalIndex(doc.route, doc.currentStep);
-  const nextDept = nextIdx === -1 ? null : doc.route[nextIdx].department;
   const previewVersion = versions.find((v) => v.id === previewId) || versions[0];
   const overdue = isOverdue(doc);
 
   const statusLine = (() => {
-    if (doc.status === 'DRAFT') return `Draft. Not yet sent to the ${doc.route[0]?.department} HOD.`;
-    if (doc.status === 'RETURNED') return `Returned by ${step?.actor} (${step?.department}). Waiting on ${doc.uploadedBy} to revise and resubmit.`;
-    if (doc.status === 'FINALISED') return `Finalised ${formatDate(doc.finalisedAt, true)}. All approval steps complete.`;
-    return `With ${hods[step?.department]?.name || 'HOD'} (${step?.department} HOD) since ${formatDate(doc.heldSince, true)}${overdue ? '. Past its SLA.' : '.'}`;
+    if (doc.status === 'DRAFT') return 'Draft. Not sent to any HOD yet.';
+    if (doc.status === 'RETURNED') return `Rejected by ${step?.actor} (${step?.department} HOD). ${doc.uploadedBy} can revise and send it again.`;
+    if (doc.status === 'FINALISED') return `Approved by ${step?.actor} (${step?.department} HOD) on ${formatDate(doc.finalisedAt, true)}.`;
+    return `Waiting for ${hods[step?.department]?.name || 'HOD'} (${step?.department} HOD) since ${formatDate(doc.heldSince, true)}${overdue ? '. Past the 48-hour target.' : '.'}`;
   })();
 
   return (
@@ -103,9 +99,9 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
 
         <div className="flex flex-wrap gap-2 lg:justify-end">
           {canSend && (
-            <button className="btn-primary" disabled={busyKey === 'send'} onClick={() => run(() => sendToHod(doc.id), { key: 'send' })}>
-              {busyKey === 'send' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-              {doc.status === 'RETURNED' ? 'Resubmit' : 'Send to HOD'}
+            <button className="btn-primary" onClick={() => setModal('send')}>
+              <Send className="h-4 w-4" />
+              {doc.status === 'RETURNED' ? 'Send again' : 'Send to HOD'}
             </button>
           )}
           {canEdit && doc.status !== 'FINALISED' && (
@@ -117,13 +113,10 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
             <>
               <button className="btn-success" disabled={busyKey === 'final'} onClick={() => run(() => finaliseStep(doc.id), { key: 'final' })}>
                 {busyKey === 'final' ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                {nextDept ? `Finalise & route to ${nextDept}` : 'Finalise'}
-              </button>
-              <button className="btn-secondary" onClick={() => setModal('forward')}>
-                <Forward className="h-4 w-4" /> Forward
+                Approve
               </button>
               <button className="btn-danger" onClick={() => setModal('return')}>
-                <CornerUpLeft className="h-4 w-4" /> Return
+                <CornerUpLeft className="h-4 w-4" /> Reject
               </button>
             </>
           )}
@@ -133,16 +126,15 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
       {/* Workflow tracker */}
       <section className="card mt-5 p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="section-title">Workflow</h2>
-          <span className="text-[12px] text-subtle">{doc.route.map((s) => deptMeta(s.department).code).join(' → ')}</span>
+          <h2 className="section-title">Approval</h2>
+          <span className="text-[12px] text-subtle">Only the HOD it is sent to can approve or reject</span>
         </div>
         <WorkflowTracker doc={doc} hods={hods} />
         {isHodHere && (
           <p className="mt-4 rounded-md bg-brand-soft px-3 py-2 text-[12.5px] text-fg">
             <Info className="mr-1 inline h-3.5 w-3.5 text-brand" />
-            This step is waiting on you. Finalising sends it automatically to{' '}
-            <strong>{nextDept ? `${nextDept} HOD – ${hods[nextDept]?.name}` : 'completion'}</strong>
-            {doc.route.slice(doc.currentStep + 1).some((s) => s.mode === 'INFO') && ', with an information copy to the departments marked "for info"'}.
+            This document was sent to you for a decision. Approve it or reject it with a reason;{' '}
+            <strong>{doc.uploadedBy}</strong> is notified either way.
           </p>
         )}
       </section>
@@ -180,6 +172,12 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
                   <Row k="Required on site">{formatDate(doc.meta.requiredDate)}</Row>
                   <Row k="Deliver to">{doc.meta.site}</Row>
                   <Row k="Cost code"><span className="font-mono text-[12px]">{doc.meta.costCode}</span></Row>
+                </>
+              ) : doc.docType === 'GENERAL' ? (
+                <>
+                  <Row k="File">{doc.fileName}</Row>
+                  <Row k="Type"><span className="chip tone-grey">{fileExt(doc.fileName)}</span></Row>
+                  <Row k="Size">{formatBytes(doc.sizeBytes)}</Row>
                 </>
               ) : (
                 <>
@@ -260,7 +258,7 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
       </section>
 
       <ReturnModal open={modal === 'return'} onClose={() => setModal(null)} doc={doc} run={run} busy={busyKey === 'return'} />
-      <ForwardModal open={modal === 'forward'} onClose={() => setModal(null)} doc={doc} user={user} hods={hods} run={run} busy={busyKey === 'forward'} />
+      <SendModal open={modal === 'send'} onClose={() => setModal(null)} doc={doc} hods={hods} run={run} busy={busyKey === 'send'} />
       <UploadModal open={modal === 'upload'} onClose={() => setModal(null)} doc={doc} run={run} busy={busyKey === 'upload'} />
       <CompareModal open={modal === 'compare'} onClose={() => setModal(null)} doc={doc} versions={versions.filter((v) => compare.includes(v.id))} />
     </div>
@@ -419,63 +417,58 @@ function ReturnModal({ open, onClose, doc, run, busy }) {
     <Modal
       open={open}
       onClose={onClose}
-      title="Return with comments"
-      subtitle={`${doc.docCode} goes back to ${doc.uploadedBy} with your reason.`}
+      title="Reject document"
+      subtitle={`${doc.uploadedBy} will be notified with your reason.`}
       footer={
         <>
           <button className="btn-secondary" onClick={onClose}>Cancel</button>
           <button
             className="btn-danger"
-            disabled={busy || text.trim().length < 10}
+            disabled={busy || text.trim().length < 3}
             onClick={() => run(() => returnDoc(doc.id, text), { key: 'return', onSuccess: () => { setText(''); onClose(); } })}
           >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CornerUpLeft className="h-4 w-4" />} Return document
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CornerUpLeft className="h-4 w-4" />} Reject
           </button>
         </>
       }
     >
-      <label className="label" htmlFor="ret">What needs to change?</label>
+      <label className="label" htmlFor="ret">Reason</label>
       <textarea id="ret" rows={4} className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Invert levels don't match the approved grading plan; revise sheet 2." autoFocus />
-      <p className="mt-1.5 text-[12px] text-subtle">{Math.max(0, 10 - text.trim().length) ? `${10 - text.trim().length} more characters` : 'The uploader will be notified by email and WhatsApp.'}</p>
+      <p className="mt-1.5 text-[12px] text-subtle">The uploader sees this in their notifications.</p>
     </Modal>
   );
 }
 
-function ForwardModal({ open, onClose, doc, user, hods, run, busy }) {
-  const options = DEPARTMENT_NAMES.filter((d) => d !== user.department);
-  const [dept, setDept] = useState(options[0]);
-  const [note, setNote] = useState('');
+function SendModal({ open, onClose, doc, hods, run, busy }) {
+  const [dept, setDept] = useState(doc.route?.[0]?.department || doc.department);
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title="Forward to another department"
-      subtitle="Adds an extra review step right after yours. The standard route continues afterwards."
+      title="Send to HOD"
+      subtitle="Pick the department. Only that department's HOD can approve or reject it."
       footer={
         <>
           <button className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn-primary" disabled={busy} onClick={() => run(() => forwardDoc(doc.id, dept, note), { key: 'forward', onSuccess: () => { setNote(''); onClose(); } })}>
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Forward className="h-4 w-4" />} Forward
+          <button className="btn-primary" disabled={busy || !dept} onClick={() => run(() => sendToHod(doc.id, dept), { key: 'send', onSuccess: onClose })}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Send to {dept} HOD
           </button>
         </>
       }
     >
-      <label className="label">Department</label>
       <div className="grid gap-1.5 sm:grid-cols-2">
-        {options.map((d) => (
+        {DEPARTMENT_NAMES.map((d) => (
           <button
             key={d}
             type="button"
             onClick={() => setDept(d)}
-            className={`flex items-center justify-between rounded-md border px-3 py-2 text-left text-[13px] cursor-pointer ${dept === d ? 'border-brand bg-brand-soft' : 'border-line hover:border-line-strong'}`}
+            className={`flex flex-col items-start rounded-md border px-3 py-2 text-left cursor-pointer ${dept === d ? 'border-brand bg-brand-soft' : 'border-line hover:border-line-strong'}`}
           >
             <DeptTag name={d} />
-            <span className="text-[11px] text-subtle">{hods[d]?.name}</span>
+            <span className="mt-0.5 text-[12px] text-muted">{hods[d]?.name || 'No HOD assigned'}</span>
           </button>
         ))}
       </div>
-      <label className="label mt-3" htmlFor="fwd">Note (optional)</label>
-      <textarea id="fwd" rows={2} className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What should they check?" />
     </Modal>
   );
 }
@@ -508,8 +501,8 @@ function UploadModal({ open, onClose, doc, run, busy }) {
         </>
       }
     >
-      <label className="label" htmlFor="vf">File (PDF or image, up to 4 MB)</label>
-      <input id="vf" type="file" accept=".pdf,image/*,.dwg,.xlsx,.docx" onChange={(e) => setFile(e.target.files?.[0] || null)} className="input py-1.5 file:mr-3 file:rounded file:border-0 file:bg-surface-2 file:px-2 file:py-1 file:text-[12.5px]" />
+      <label className="label" htmlFor="vf">File (any type, up to 4 MB)</label>
+      <input id="vf" type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className="input py-1.5 file:mr-3 file:rounded file:border-0 file:bg-surface-2 file:px-2 file:py-1 file:text-[12.5px]" />
       <p className="mt-1 text-[11.5px] text-subtle">Optional in the demo. Without a file, the preview shows the revised sheet.</p>
       <label className="label mt-3" htmlFor="vn">What changed?</label>
       <input id="vn" className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Re-routed chilled water line at grid C/7" />
