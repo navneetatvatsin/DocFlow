@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Loader2, ShieldCheck, Workflow, Smartphone, CircleAlert, Eye, EyeOff, KeyRound, ChevronDown } from 'lucide-react';
 import { BRAND } from '@/config/brand';
 import { Logo } from './ui';
@@ -20,10 +20,6 @@ export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [panelOpen, setPanelOpen] = useState(true);
-
-  useEffect(() => {
-    if (window.innerWidth < 1024) setPanelOpen(false);
-  }, []);
 
   const pick = (acc) => {
     setEmail(acc.email);
@@ -52,7 +48,7 @@ export default function LoginScreen() {
 
   return (
     <div className="min-h-dvh bg-canvas">
-      <div className="mx-auto grid max-w-5xl items-center gap-10 px-4 pb-24 pt-10 sm:px-6 lg:min-h-dvh lg:grid-cols-[1.1fr_1fr] lg:gap-16">
+      <div className="mx-auto grid max-w-5xl items-center gap-10 px-4 pb-8 pt-10 sm:px-6 lg:pb-10 lg:min-h-dvh lg:grid-cols-[1.1fr_1fr] lg:gap-16">
         <div className="flex flex-col">
           <Logo size={36} />
           <h1 className="mt-10 text-[26px] font-semibold leading-tight tracking-tight text-fg sm:text-[30px]">
@@ -129,7 +125,7 @@ export default function LoginScreen() {
           <p className="mt-4 text-center text-[12px] text-subtle">Forgot your password? Ask your administrator to reset it.</p>
         </form>
       </div>
-      <div className="fixed bottom-3 right-3 z-40 w-[calc(100vw-1.5rem)] max-w-[330px] rounded-lg border border-line bg-surface shadow-lg">
+      <div className="mx-4 mb-6 rounded-lg border border-line bg-surface shadow-lg sm:mx-auto sm:max-w-md lg:fixed lg:bottom-3 lg:right-3 lg:z-40 lg:mx-0 lg:mb-0 lg:w-[330px]">
         <button
           type="button"
           onClick={() => setPanelOpen((v) => !v)}

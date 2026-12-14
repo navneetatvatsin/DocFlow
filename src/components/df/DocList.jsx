@@ -64,16 +64,16 @@ export default function DocList({ docs, layout = 'list', access = {} }) {
   }
 
   return (
-    <div className="card overflow-hidden">
-      {/* Desktop table */}
-      <table className="hidden w-full text-left md:table">
+    <div className="card overflow-x-auto">
+      {/* Desktop table: only where there is room for every column; cards below that. */}
+      <table className="hidden w-full text-left xl:table">
         <thead>
           <tr className="border-b border-line bg-surface-2 text-[12px] text-subtle">
             <th className="py-2.5 pl-4 pr-3 font-medium">Document</th>
             <th className="px-3 py-2.5 font-medium">Project</th>
             <th className="px-3 py-2.5 font-medium">Status</th>
             <th className="px-3 py-2.5 font-medium">Sent to</th>
-            <th className="px-3 py-2.5 font-medium">File</th>
+            <th className="hidden px-3 py-2.5 font-medium 2xl:table-cell">File</th>
             <th className="py-2.5 pl-3 pr-4 text-right font-medium">Updated</th>
           </tr>
         </thead>
@@ -84,7 +84,7 @@ export default function DocList({ docs, layout = 'list', access = {} }) {
                 <Link href={`/documents/${d.id}`} className="flex items-center gap-3">
                   <DocIcon doc={d} />
                   <span className="min-w-0">
-                    <span className="block max-w-[380px] truncate font-medium text-fg group-hover:text-brand">{d.title}</span>
+                    <span className="block max-w-[320px] truncate font-medium text-fg group-hover:text-brand">{d.title}</span>
                     <span className="flex items-center gap-2 font-mono text-[11.5px] text-subtle">
                       {d.docCode}
                       <TypeTag type={d.docType} />
@@ -104,15 +104,15 @@ export default function DocList({ docs, layout = 'list', access = {} }) {
                 </span>
               </td>
               <td className="px-3 py-2.5"><Holder doc={d} /></td>
-              <td className="max-w-[180px] truncate px-3 py-2.5 text-[12px] text-subtle" title={d.fileName}>{d.fileName}</td>
-              <td className="num py-2.5 pl-3 pr-4 text-right text-[12.5px] text-muted">{timeAgo(d.updatedAt)}</td>
+              <td className="hidden max-w-[180px] truncate px-3 py-2.5 text-[12px] text-subtle 2xl:table-cell" title={d.fileName}>{d.fileName}</td>
+              <td className="num py-2.5 pl-3 pr-4 text-right text-[12.5px] text-muted" suppressHydrationWarning>{timeAgo(d.updatedAt)}</td>
             </tr>
           ))}
         </tbody>
       </table>
 
       {/* Mobile cards */}
-      <ul className="divide-y divide-line md:hidden">
+      <ul className="divide-y divide-line xl:hidden">
         {docs.map((d) => (
           <li key={d.id}>
             <Link href={`/documents/${d.id}`} className="flex gap-3 px-3.5 py-3 active:bg-surface-2">
@@ -128,6 +128,10 @@ export default function DocList({ docs, layout = 'list', access = {} }) {
                   {isOverdue(d) && <OverdueTag />}
                   {currentHolder(d) && <DeptTag name={currentHolder(d)} />}
                 </span>
+              </span>
+              <span className="hidden max-w-[220px] shrink-0 text-right text-[12px] sm:block">
+                <span className="block truncate text-muted">{d.projectName}</span>
+                <span className="block text-subtle" suppressHydrationWarning>{timeAgo(d.updatedAt)}</span>
               </span>
             </Link>
           </li>

@@ -47,7 +47,7 @@ export default function ActivityFeed({ items }) {
             {a.documentId && ['AUTO_ROUTED', 'FORWARDED', 'RETURNED', 'INFO_COPY'].includes(a.action) && (
               <p className="mt-0.5 line-clamp-1 text-[12px] text-subtle">{a.details}</p>
             )}
-            <p className="mt-0.5 text-[11.5px] text-subtle">{timeAgo(a.createdAt)}</p>
+            <p className="mt-0.5 text-[11.5px] text-subtle" suppressHydrationWarning>{timeAgo(a.createdAt)}</p>
           </div>
         </li>
       ))}

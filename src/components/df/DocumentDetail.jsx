@@ -428,7 +428,7 @@ function Comments({ doc, comments, people, user }) {
             <Avatar name={c.author} size={30} />
             <div className="min-w-0 flex-1">
               <p className="text-[12.5px]">
-                <span className="font-medium text-fg">{c.author}</span> <span className="text-subtle">· {c.authorDept} · {timeAgo(c.createdAt)}</span>
+                <span className="font-medium text-fg">{c.author}</span> <span className="text-subtle" suppressHydrationWarning>· {c.authorDept} · {timeAgo(c.createdAt)}</span>
               </p>
               <p className="mt-1 whitespace-pre-wrap text-[13.5px] text-fg">{render(c.body)}</p>
             </div>

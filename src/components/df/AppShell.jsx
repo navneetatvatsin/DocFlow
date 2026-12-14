@@ -278,7 +278,7 @@ function NotificationBell({ notifications }) {
                     <span className="block text-[13px] font-medium text-fg">{n.title}</span>
                     <span className="mt-0.5 line-clamp-2 block text-[12.5px] text-muted">{n.message}</span>
                     <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-subtle">
-                      <span>{timeAgo(n.createdAt)}</span>
+                      <span suppressHydrationWarning>{timeAgo(n.createdAt)}</span>
                       {n.channels?.includes('EMAIL') && (
                         <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3" /> Email sent</span>
                       )}

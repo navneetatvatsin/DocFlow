@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { AlertTriangle, CheckCircle2, CornerUpLeft, FileEdit, KeyRound, ArrowRight } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, CornerUpLeft, FileEdit, KeyRound, ArrowRight, Share2, Clock } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { requireUser, loadDocs, inboxFor } from '@/lib/docflow/server';
 import { formatDuration, hoursBetween, isOverdue } from '@/lib/docflow/workflow';
@@ -134,8 +134,8 @@ export default async function InboxPage() {
         <div className="space-y-4">
           <Section icon={CornerUpLeft} tone="red" title="Rejected – needs your attention" docs={returned} notes={notes} now={now} empty="Nothing has been rejected." />
           <Section icon={FileEdit} tone="grey" title="Drafts not yet sent" docs={drafts} now={now} empty="No drafts." />
-          <Section icon={CheckCircle2} tone="blue" title="Waiting for HOD approval" docs={inFlight} now={now} empty="Nothing waiting." />
-          <Section icon={CheckCircle2} tone="blue" title="Shared with you (view only)" docs={docs.filter((d) => (d.meta?.sharedUsers || []).includes(user.id))} now={now} empty="Nothing shared with you yet." />
+          <Section icon={Clock} tone="amber" title="Waiting for HOD approval" docs={inFlight} now={now} empty="Nothing waiting." />
+          <Section icon={Share2} tone="blue" title="Shared with you (view only)" docs={docs.filter((d) => (d.meta?.sharedUsers || []).includes(user.id))} now={now} empty="Nothing shared with you yet." />
           <Section icon={CheckCircle2} tone="green" title="Approved" docs={docs.filter((d) => d.uploadedById === user.id && d.status === 'FINALISED').slice(0, 8)} now={now} empty="Nothing approved yet." />
         </div>
       </>
@@ -165,7 +165,7 @@ export default async function InboxPage() {
       )}
       {sharedHod.length > 0 && (
         <div className="mt-4">
-          <Section icon={CheckCircle2} tone="blue" title="Shared with you (view only)" docs={sharedHod} now={now} empty="" />
+          <Section icon={Share2} tone="blue" title="Shared with you (view only)" docs={sharedHod} now={now} empty="" />
         </div>
       )}
     </>

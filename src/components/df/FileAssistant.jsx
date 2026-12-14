@@ -52,10 +52,11 @@ export default function FileAssistant() {
       {!open && (
         <button
           onClick={() => setOpen(true)}
-          className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full bg-brand px-4 py-3 text-[13px] font-medium text-brand-fg shadow-pop hover:opacity-95 cursor-pointer"
+          aria-label="Find a file"
+          className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full bg-brand p-3 text-[13px] font-medium text-brand-fg shadow-pop hover:opacity-95 cursor-pointer sm:px-4"
           aria-label="Open file finder"
         >
-          <Bot className="h-5 w-5" /> Find a file
+          <Bot className="h-5 w-5" /> <span className="hidden sm:inline">Find a file</span>
         </button>
       )}
       {open && (

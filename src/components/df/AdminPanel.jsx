@@ -464,7 +464,7 @@ function Requests({ requests }) {
               <Link href={`/documents/${r.documentId}`} className="text-brand hover:underline">{r.docCode}</Link>{' '}
               <span className="text-muted">owned by {r.docDept}</span>
             </p>
-            <p className="text-[12px] text-subtle">{r.docTitle} · {timeAgo(r.createdAt)}</p>
+            <p className="text-[12px] text-subtle" suppressHydrationWarning>{r.docTitle} · {timeAgo(r.createdAt)}</p>
             {r.reason && <p className="mt-1 rounded bg-surface-2 px-2 py-1 text-[12.5px] text-muted">“{r.reason}”</p>}
           </div>
           {r.status === 'PENDING' ? (

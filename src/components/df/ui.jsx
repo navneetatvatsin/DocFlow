@@ -19,7 +19,9 @@ export function timeAgo(iso) {
 export function formatDate(iso, withTime = false) {
   if (!iso) return '—';
   const d = new Date(iso);
+  // Fixed time zone so the server (UTC) and the browser render the same text.
   return d.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
     day: '2-digit',
     month: 'short',
     year: withTime ? undefined : 'numeric',
