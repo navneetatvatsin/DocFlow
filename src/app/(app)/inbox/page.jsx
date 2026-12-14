@@ -135,6 +135,7 @@ export default async function InboxPage() {
           <Section icon={CornerUpLeft} tone="red" title="Rejected – needs your attention" docs={returned} notes={notes} now={now} empty="Nothing has been rejected." />
           <Section icon={FileEdit} tone="grey" title="Drafts not yet sent" docs={drafts} now={now} empty="No drafts." />
           <Section icon={CheckCircle2} tone="blue" title="Waiting for HOD approval" docs={inFlight} now={now} empty="Nothing waiting." />
+          <Section icon={CheckCircle2} tone="blue" title="Shared with you (view only)" docs={docs.filter((d) => (d.meta?.sharedUsers || []).includes(user.id))} now={now} empty="Nothing shared with you yet." />
           <Section icon={CheckCircle2} tone="green" title="Approved" docs={docs.filter((d) => d.uploadedById === user.id && d.status === 'FINALISED').slice(0, 8)} now={now} empty="Nothing approved yet." />
         </div>
       </>
@@ -142,13 +143,14 @@ export default async function InboxPage() {
   }
 
   // HOD
+  const sharedHod = docs.filter((d) => (d.meta?.sharedUsers || []).includes(user.id));
   const overdue = mine.filter((d) => isOverdue(d, now));
   const onTime = mine.filter((d) => !isOverdue(d, now));
   return (
     <>
       <PageHeader
         title="My Inbox"
-        subtitle={`Documents waiting for your sign-off as ${user.department} HOD. Each step has an SLA; overdue items are flagged red.`}
+        subtitle={`Documents sent to you as ${user.department} HOD. Decide within 48 hours; overdue items are flagged red.`}
         eyebrow={<DeptTag name={user.department} />}
       />
       {mine.length === 0 ? (
@@ -158,7 +160,12 @@ export default async function InboxPage() {
       ) : (
         <div className="space-y-4">
           <Section icon={AlertTriangle} tone="red" title="Overdue" docs={overdue} now={now} empty="Nothing overdue. Nice." />
-          <Section icon={CheckCircle2} tone="amber" title="Within SLA" docs={onTime} now={now} empty="No other items." />
+          <Section icon={CheckCircle2} tone="amber" title="Within 48 hours" docs={onTime} now={now} empty="No other items." />
+        </div>
+      )}
+      {sharedHod.length > 0 && (
+        <div className="mt-4">
+          <Section icon={CheckCircle2} tone="blue" title="Shared with you (view only)" docs={sharedHod} now={now} empty="" />
         </div>
       )}
     </>

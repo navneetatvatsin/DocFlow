@@ -17,6 +17,7 @@ import {
   GitCompare,
   Download,
   Eye,
+  Share2,
   Mail,
   MessageCircle,
   Lock,
@@ -27,6 +28,7 @@ import {
   addComment,
   finaliseStep,
   restoreVersion,
+  shareDocument,
   returnDoc,
   sendToHod,
   uploadVersion,
@@ -36,6 +38,7 @@ import DocPreview from './DocPreview';
 import { Avatar, DeptTag, Modal, OverdueTag, StatusBadge, TypeTag, formatBytes, formatDate, timeAgo, useAction } from './ui';
 
 const AUDIT_TONE = {
+  SHARED: 'dot-blue',
   FINALISED: 'dot-green',
   AUTO_ROUTED: 'dot-blue',
   FORWARDED: 'dot-blue',
@@ -57,6 +60,9 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
   const inFlight = ['PENDING', 'FORWARDED'].includes(doc.status);
   const isHodHere = inFlight && user.role === 'HOD' && user.department === step?.department;
   const canEdit = access === 'EDIT' && user.role !== 'ADMIN';
+  // After approval, the approving HOD or the owning department's HOD can share it (view only).
+  const canShare = doc.status === 'FINALISED' && user.role === 'HOD' && (user.department === step?.department || user.department === doc.department);
+  const sharedWith = people.filter((p) => (doc.meta?.sharedUsers || []).includes(p.id));
   const canSend = canEdit && user.department === doc.department && ['DRAFT', 'RETURNED'].includes(doc.status);
   const previewVersion = versions.find((v) => v.id === previewId) || versions[0];
   const overdue = isOverdue(doc);
@@ -119,6 +125,11 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
                 <CornerUpLeft className="h-4 w-4" /> Reject
               </button>
             </>
+          )}
+          {canShare && (
+            <button className="btn-primary" onClick={() => setModal('share')}>
+              <Share2 className="h-4 w-4" /> Share (view only)
+            </button>
           )}
         </div>
       </div>
@@ -190,6 +201,24 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
             </dl>
             {doc.description && <p className="mt-3 border-t border-line pt-3 text-[12.5px] text-muted">{doc.description}</p>}
           </section>
+          {(sharedWith.length > 0 || canShare) && (
+            <section className="card p-4">
+              <h2 className="section-title">Shared with (view only)</h2>
+              {sharedWith.length ? (
+                <ul className="mt-2 space-y-2">
+                  {sharedWith.map((p) => (
+                    <li key={p.id} className="flex items-center gap-2 text-[13px]">
+                      <Avatar name={p.name} size={24} />
+                      <span className="min-w-0 flex-1 truncate text-fg">{p.name}</span>
+                      <span className="text-[11.5px] text-subtle">{p.role === 'HOD' ? `${p.department} HOD` : p.department}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-1 text-[12.5px] text-muted">Not shared yet. Use “Share (view only)” to send it to other HODs or members.</p>
+              )}
+            </section>
+          )}
           <section className="card p-4">
             <h2 className="section-title">Alerts</h2>
             <p className="mt-1 text-[12.5px] text-muted">Every hand-off notifies the next person by email and WhatsApp.</p>
@@ -258,6 +287,7 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
       </section>
 
       <ReturnModal open={modal === 'return'} onClose={() => setModal(null)} doc={doc} run={run} busy={busyKey === 'return'} />
+      <ShareModal open={modal === 'share'} onClose={() => setModal(null)} doc={doc} user={user} people={people} run={run} busy={busyKey === 'share'} />
       <SendModal open={modal === 'send'} onClose={() => setModal(null)} doc={doc} hods={hods} run={run} busy={busyKey === 'send'} />
       <UploadModal open={modal === 'upload'} onClose={() => setModal(null)} doc={doc} run={run} busy={busyKey === 'upload'} />
       <CompareModal open={modal === 'compare'} onClose={() => setModal(null)} doc={doc} versions={versions.filter((v) => compare.includes(v.id))} />
@@ -435,6 +465,71 @@ function ReturnModal({ open, onClose, doc, run, busy }) {
       <label className="label" htmlFor="ret">Reason</label>
       <textarea id="ret" rows={4} className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Invert levels don't match the approved grading plan; revise sheet 2." autoFocus />
       <p className="mt-1.5 text-[12px] text-subtle">The uploader sees this in their notifications.</p>
+    </Modal>
+  );
+}
+
+function ShareModal({ open, onClose, doc, user, people, run, busy }) {
+  const already = new Set(doc.meta?.sharedUsers || []);
+  const candidates = people.filter((p) => p.id !== user.id && p.role !== 'ADMIN' && !already.has(p.id));
+  const [picked, setPicked] = useState([]);
+  const [note, setNote] = useState('');
+  const [q, setQ] = useState('');
+  const toggle = (id) => setPicked((x) => (x.includes(id) ? x.filter((i) => i !== id) : [...x, id]));
+  const shown = candidates.filter((p) => `${p.name} ${p.department}`.toLowerCase().includes(q.toLowerCase()));
+  const byDept = DEPARTMENT_NAMES.map((d) => ({ d, list: shown.filter((p) => p.department === d).sort((a, b) => (a.role === 'HOD' ? -1 : b.role === 'HOD' ? 1 : 0)) })).filter((g) => g.list.length);
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Share approved document"
+      subtitle="People you pick can open and download it, but cannot change, approve or reject it."
+      width="max-w-2xl"
+      footer={
+        <>
+          <button className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button
+            className="btn-primary"
+            disabled={busy || !picked.length}
+            onClick={() => run(() => shareDocument(doc.id, picked, note), { key: 'share', onSuccess: () => { setPicked([]); setNote(''); onClose(); } })}
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />} Share with {picked.length || ''} {picked.length === 1 ? 'person' : 'people'}
+          </button>
+        </>
+      }
+    >
+      <input className="input mb-3 py-1.5" placeholder="Search name or department" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="max-h-[45vh] space-y-3 overflow-y-auto pr-1">
+        {byDept.map(({ d, list }) => {
+          const all = list.every((p) => picked.includes(p.id));
+          return (
+            <div key={d}>
+              <div className="mb-1 flex items-center justify-between">
+                <DeptTag name={d} />
+                <button
+                  type="button"
+                  className="text-[12px] text-brand hover:underline cursor-pointer"
+                  onClick={() => setPicked((x) => (all ? x.filter((i) => !list.some((p) => p.id === i)) : [...new Set([...x, ...list.map((p) => p.id)])]))}
+                >
+                  {all ? 'Clear' : 'Select whole department'}
+                </button>
+              </div>
+              <div className="grid gap-1 sm:grid-cols-2">
+                {list.map((p) => (
+                  <label key={p.id} className={`flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-[13px] cursor-pointer ${picked.includes(p.id) ? 'border-brand bg-brand-soft' : 'border-line hover:border-line-strong'}`}>
+                    <input type="checkbox" className="h-4 w-4 accent-[rgb(var(--brand))]" checked={picked.includes(p.id)} onChange={() => toggle(p.id)} />
+                    <span className="min-w-0 flex-1 truncate text-fg">{p.name}</span>
+                    <span className="text-[11px] text-subtle">{p.role === 'HOD' ? 'HOD' : 'Member'}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+        {!byDept.length && <p className="text-[13px] text-subtle">Everyone has access already.</p>}
+      </div>
+      <label className="label mt-3" htmlFor="share-note">Note (optional)</label>
+      <input id="share-note" className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Approved drawing for site execution" />
     </Modal>
   );
 }

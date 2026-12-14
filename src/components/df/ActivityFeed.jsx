@@ -13,6 +13,7 @@ const ACTION_LABEL = {
   RETURNED: 'rejected',
   INFO_COPY: 'copied for info',
   COMMENTED: 'commented on',
+  SHARED: 'shared',
   VERSION_UPLOADED: 'uploaded a version of',
   RESTORED: 'restored a version of',
   ACCESS_REQUESTED: 'requested access to',

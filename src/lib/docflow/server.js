@@ -34,6 +34,9 @@ export function accessFor(user, doc, perms) {
   if (user.role === 'ADMIN') return 'EDIT';
   if (doc.department === user.department) return 'EDIT';
   if ((doc.route || []).some((s) => s.department === user.department)) return 'VIEW';
+  // Departments it was sent to before (e.g. a HOD who rejected it) and people a HOD shared it with.
+  if ((doc.meta?.involved || []).includes(user.department)) return 'VIEW';
+  if ((doc.meta?.sharedUsers || []).includes(user.id)) return 'VIEW';
   const level = perms[`${user.department}→${doc.department}`];
   return level === 'EDIT' ? 'EDIT' : level === 'VIEW' ? 'VIEW' : 'NONE';
 }

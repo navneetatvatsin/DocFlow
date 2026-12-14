@@ -84,17 +84,43 @@ async function dispatchToHod(user, doc, department) {
   const hod = hods[department];
   if (!hod) throw new Error(`${department} has no HOD assigned yet. Ask the Admin to assign one.`);
   const now = new Date();
+  const resubmit = doc.status === 'RETURNED';
+  const prevDept = resubmit ? doc.route?.[0]?.department : null;
+  // Every department a document has been sent to keeps view access, so a HOD who
+  // rejected it can still open it after it is sent again somewhere else.
+  const meta = doc.meta && typeof doc.meta === 'object' ? doc.meta : {};
+  const involved = [...new Set([...(meta.involved || []), ...(doc.route || []).map((r) => r.department), department])];
   await prisma.document.update({
     where: { id: doc.id },
-    data: { route: directRoute(department), currentStep: 0, status: 'PENDING', heldSince: now, dueAt: new Date(now.getTime() + 48 * HOUR), finalisedAt: null },
+    data: {
+      route: directRoute(department), currentStep: 0, status: 'PENDING', heldSince: now,
+      dueAt: new Date(now.getTime() + 48 * HOUR), finalisedAt: null, meta: { ...meta, involved },
+    },
   });
-  const resubmit = doc.status === 'RETURNED';
-  await log(user.id, doc.id, resubmit ? 'RESUBMITTED' : 'SENT_TO_HOD', `${user.name} ${resubmit ? 'resubmitted' : 'sent'} the document to ${department} HOD – ${hod.name}`);
+  await log(user.id, doc.id, resubmit ? 'RESUBMITTED' : 'SENT_TO_HOD', `${user.name} ${resubmit ? 'sent the revised document' : 'sent the document'} to ${department} HOD – ${hod.name}`);
+  // Receiver: the HOD who must decide.
   await notify({
     type: 'ROUTED', recipientId: hod.id, actorId: user.id, documentId: doc.id, channels: ALERT,
-    title: `Needs your approval: ${doc.docCode}`,
-    message: `${user.name} (${user.department}) ${resubmit ? 'resubmitted' : 'sent'} “${doc.title}” to ${department} for approval.`,
+    title: `${resubmit ? 'Sent again' : 'Needs your approval'}: ${doc.docCode}`,
+    message: `${user.name} (${user.department}) ${resubmit ? 'revised and sent again' : 'sent'} “${doc.title}” to ${department} for approval.`,
   });
+  // Sender: a confirmation in their own notifications.
+  await notify({
+    type: 'INFO_COPY', recipientId: user.id, actorId: user.id, documentId: doc.id, channels: ['EMAIL'],
+    title: `Sent: ${doc.docCode}`,
+    message: `You sent “${doc.title}” to ${department} HOD – ${hod.name}. You will be notified when they approve or reject it.`,
+  });
+  // The HOD who rejected it earlier hears that it came back, if it went to someone else.
+  if (prevDept && prevDept !== department) {
+    const prevHod = (await loadHods())[prevDept];
+    if (prevHod) {
+      await notify({
+        type: 'INFO_COPY', recipientId: prevHod.id, actorId: user.id, documentId: doc.id, channels: ['EMAIL'],
+        title: `Revised after your rejection: ${doc.docCode}`,
+        message: `${user.name} revised “${doc.title}” and sent it to ${department} HOD – ${hod.name}. You can still view it.`,
+      });
+    }
+  }
   return { message: `Sent to ${department} HOD – ${hod.name}. Only they can approve or reject it.`, alert: true };
 }
 
@@ -215,6 +241,35 @@ export const finaliseStep = action(async (user, id, note) => {
     title: `Approved: ${doc.docCode}`, message: `${user.name} (${step.department} HOD) approved “${doc.title}”.`,
   });
   return { message: `Approved. ${doc.uploadedBy.name} has been notified.`, alert: true };
+});
+
+// After approval, a HOD can share the document with other HODs and members, view only.
+export const shareDocument = action(async (user, id, userIds, note) => {
+  const doc = await getDoc(id);
+  if (user.role !== 'HOD') throw new Error('Only a HOD can share documents.');
+  if (doc.status !== 'FINALISED') throw new Error('A document can be shared only after it is approved.');
+  const approvingDept = doc.route?.[0]?.department;
+  if (user.department !== approvingDept && user.department !== doc.department) {
+    throw new Error(`Only the ${approvingDept} HOD or the ${doc.department} HOD can share this document.`);
+  }
+  const ids = [...new Set((Array.isArray(userIds) ? userIds : []).map(String))];
+  if (!ids.length) throw new Error('Choose at least one person to share with.');
+  const people = await prisma.user.findMany({ where: { id: { in: ids }, role: { in: ['HOD', 'MEMBER'] }, active: true }, select: { id: true, name: true, department: true } });
+  if (!people.length) throw new Error('Choose at least one person to share with.');
+  const meta = doc.meta && typeof doc.meta === 'object' ? doc.meta : {};
+  const sharedUsers = [...new Set([...(meta.sharedUsers || []), ...people.map((p) => p.id)])];
+  await prisma.document.update({ where: { id }, data: { meta: { ...meta, sharedUsers } } });
+  const text = String(note || '').trim();
+  for (const p of people) {
+    await notify({
+      type: 'INFO_COPY', recipientId: p.id, actorId: user.id, documentId: id, channels: ALERT,
+      title: `Shared with you: ${doc.docCode}`,
+      message: `${user.name} (${user.department} HOD) shared the approved document “${doc.title}” with you (view only).${text ? ` Note: ${text}` : ''}`,
+    });
+  }
+  const names = people.map((p) => p.name).join(', ');
+  await log(user.id, id, 'SHARED', `${user.name} shared the approved document with ${names} (view only)${text ? `: “${text}”` : ''}`);
+  return { message: `Shared with ${people.length} ${people.length === 1 ? 'person' : 'people'} (view only). They have been notified.`, alert: true };
 });
 
 export const forwardDoc = action(async (user, id, department, note) => {
