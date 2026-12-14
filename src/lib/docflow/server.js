@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getCurrentSession } from '@/lib/auth';
-import { DEPARTMENT_NAMES, IN_FLIGHT } from './constants';
+import { DEPARTMENT_NAMES, IN_FLIGHT, TRASH_DAYS, canManageTrash } from './constants';
 import { isOverdue } from './workflow';
 
 // cache(): the layout and the page share one lookup per request instead of repeating it.
@@ -292,4 +292,30 @@ export async function getAdminData() {
     })),
     departments: departments.map((d) => ({ name: d.name, code: d.code, hodId: d.hodId })),
   };
+}
+
+/** Recently deleted documents this user may see. Items older than TRASH_DAYS are removed for good. */
+export async function loadDeleted(user) {
+  const cutoff = new Date(Date.now() - TRASH_DAYS * 24 * 3600 * 1000);
+  const rows = await prisma.document.findMany({
+    where: { projectId: { not: null }, deletedAt: { not: null } },
+    include: { ...DOC_INCLUDE, versions: { select: { id: true, data: false }, orderBy: { createdAt: 'desc' }, take: 1 } },
+    orderBy: { deletedAt: 'desc' },
+  });
+  const expired = rows.filter((r) => r.deletedAt < cutoff).map((r) => r.id);
+  if (expired.length) {
+    after(() =>
+      prisma.$transaction([
+        prisma.notification.deleteMany({ where: { documentId: { in: expired } } }),
+        prisma.auditLog.deleteMany({ where: { documentId: { in: expired } } }),
+        prisma.docTask.deleteMany({ where: { documentId: { in: expired } } }),
+        prisma.document.deleteMany({ where: { id: { in: expired } } }),
+      ])
+    );
+  }
+  return rows
+    .filter((r) => r.deletedAt >= cutoff)
+    .map((r) => ({ ...serializeDoc(r), deletedAt: iso(r.deletedAt), latestVersionId: r.versions[0]?.id || null }))
+    .map((d) => ({ ...d, canManage: canManageTrash(user, d) }))
+    .filter((d) => d.canManage || d.uploadedById === user.id);
 }

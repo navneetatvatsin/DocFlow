@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ChevronRight,
   Send,
@@ -18,17 +19,19 @@ import {
   Download,
   Eye,
   Share2,
+  Trash2,
   Mail,
   Bell,
   Lock,
 } from 'lucide-react';
-import { DOC_TYPES, DEPARTMENT_NAMES, fileExt } from '@/lib/docflow/constants';
+import { DOC_TYPES, DEPARTMENT_NAMES, TRASH_DAYS, canManageTrash, fileExt } from '@/lib/docflow/constants';
 import { isOverdue } from '@/lib/docflow/workflow';
 import {
   addComment,
   finaliseStep,
   restoreVersion,
   shareDocument,
+  deleteDocument,
   returnDoc,
   sendToHod,
   uploadVersion,
@@ -51,6 +54,7 @@ const AUDIT_TONE = {
 
 export default function DocumentDetail({ user, doc, access, hods, versions, comments, audit, people }) {
   const { run, busyKey } = useAction();
+  const router = useRouter();
   const [tab, setTab] = useState('versions');
   const [previewId, setPreviewId] = useState(versions[0]?.id);
   const latestId = versions[0]?.id;
@@ -67,6 +71,8 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
   const canShare = doc.status === 'FINALISED' && user.role === 'HOD';
   const sharedWith = people.filter((p) => (doc.meta?.sharedUsers || []).includes(p.id));
   const canSend = canEdit && user.department === doc.department && ['DRAFT', 'RETURNED'].includes(doc.status);
+  // HODs can clear out documents left pending or rejected (they go to Recently deleted).
+  const canDelete = ['PENDING', 'FORWARDED', 'RETURNED'].includes(doc.status) && (user.role === 'HOD' || user.role === 'ADMIN') && canManageTrash(user, doc);
   const previewVersion = versions.find((v) => v.id === previewId) || versions[0];
   const overdue = isOverdue(doc);
 
@@ -137,6 +143,11 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
           {canShare && (
             <button className="btn-primary" onClick={() => setModal('share')}>
               <Share2 className="h-4 w-4" /> Share (view only)
+            </button>
+          )}
+          {canDelete && (
+            <button className="btn-ghost text-red" onClick={() => setModal('delete')}>
+              <Trash2 className="h-4 w-4" /> Delete
             </button>
           )}
         </div>
@@ -299,6 +310,24 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
       <ShareModal open={modal === 'share'} onClose={() => setModal(null)} doc={doc} user={user} people={people} run={run} busy={busyKey === 'share'} />
       <SendModal open={modal === 'send'} onClose={() => setModal(null)} doc={doc} hods={hods} run={run} busy={busyKey === 'send'} />
       <UploadModal open={modal === 'upload'} onClose={() => setModal(null)} doc={doc} hods={hods} run={run} busy={busyKey === 'upload'} />
+      <Modal
+        open={modal === 'delete'}
+        onClose={() => setModal(null)}
+        title={`Delete ${doc.docCode}?`}
+        subtitle={`It moves to Recently deleted, where it can be restored for ${TRASH_DAYS} days. ${doc.uploadedBy} will be notified.`}
+        footer={
+          <>
+            <button className="btn-secondary" onClick={() => setModal(null)}>Cancel</button>
+            <button
+              className="btn-danger"
+              disabled={busyKey === 'delete'}
+              onClick={() => run(() => deleteDocument(doc.id), { key: 'delete', onSuccess: () => { setModal(null); router.push('/deleted'); } })}
+            >
+              {busyKey === 'delete' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} Delete
+            </button>
+          </>
+        }
+      />
       <CompareModal open={modal === 'compare'} onClose={() => setModal(null)} doc={doc} versions={versions.filter((v) => compare.includes(v.id))} />
     </div>
   );

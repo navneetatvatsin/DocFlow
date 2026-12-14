@@ -63,6 +63,16 @@ export function fileKind(fileName = '') {
 }
 export const fileExt = (fileName = '') => (String(fileName).includes('.') ? String(fileName).split('.').pop().toUpperCase() : 'FILE');
 export const IN_FLIGHT = ['PENDING', 'FORWARDED'];
+/** Deleted documents stay in Recently deleted for this many days. */
+export const TRASH_DAYS = 30;
+
+/** Who may delete / restore a document: Admin, or a HOD whose department it was sent to or that owns it. */
+export function canManageTrash(user, doc) {
+  if (user.role === 'ADMIN') return true;
+  if (user.role !== 'HOD') return false;
+  const meta = doc.meta && typeof doc.meta === 'object' ? doc.meta : {};
+  return user.department === doc.route?.[0]?.department || user.department === doc.department || (meta.involved || []).includes(user.department);
+}
 
 export const ROLE_LABEL = { ADMIN: 'Admin', HOD: 'HOD', MEMBER: 'Member' };
 

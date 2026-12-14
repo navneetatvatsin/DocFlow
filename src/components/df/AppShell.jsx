@@ -19,11 +19,13 @@ import {
   LogOut,
   Mail,
   ChevronDown,
+  Files,
+  Trash2,
 } from 'lucide-react';
 import { BRAND } from '@/config/brand';
 import { ROLE_LABEL } from '@/lib/docflow/constants';
 import { markNotificationsRead } from '@/lib/docflow/actions';
-import { Avatar, Logo, ToastProvider, timeAgo, useAction } from './ui';
+import { Avatar, Logo, ToastProvider, timeAgo, useAction, useToast } from './ui';
 import FileAssistant from './FileAssistant';
 
 function useClickOutside(ref, onOutside, active) {
@@ -46,7 +48,42 @@ export default function AppShell({ user, shell, children }) {
   );
 }
 
+/** Checks for new notifications every 15 s, pops them up and refreshes the page data. */
+function useLiveNotifications() {
+  const toast = useToast();
+  const router = useRouter();
+  const since = useRef(new Date().toISOString());
+  useEffect(() => {
+    let stopped = false;
+    const tick = async () => {
+      if (document.hidden) return;
+      try {
+        const res = await fetch(`/api/df/notifications?since=${encodeURIComponent(since.current)}`, { cache: 'no-store' });
+        if (!res.ok || stopped) return;
+        const data = await res.json();
+        since.current = data.now;
+        if (data.fresh?.length) {
+          data.fresh
+            .slice()
+            .reverse()
+            .forEach((n) => toast({ type: n.type === 'RETURNED' ? 'error' : 'success', text: `${n.title} – ${n.message}` }));
+          router.refresh();
+        }
+      } catch {}
+    };
+    const timer = setInterval(tick, 15000);
+    const onVisible = () => !document.hidden && tick();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [toast, router]);
+}
+
 function Shell({ user, shell, children }) {
+  useLiveNotifications();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   useEffect(() => setMobileOpen(false), [pathname]);
@@ -54,11 +91,13 @@ function Shell({ user, shell, children }) {
   const nav = [
     { href: '/', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/inbox', label: 'My Inbox', icon: Inbox, count: shell.inboxCount, alert: shell.overdueCount > 0 },
-    { href: '/documents', label: 'Documents', icon: FolderTree },
+    ...(user.role !== 'ADMIN' ? [{ href: '/my-documents', label: 'My documents', icon: Files }] : []),
+    { href: '/documents', label: 'All documents', icon: FolderTree },
     { href: '/projects', label: 'Projects', icon: Building2 },
+    { href: '/deleted', label: 'Recently deleted', icon: Trash2 },
     ...(user.role === 'ADMIN' ? [{ href: '/admin', label: 'Admin', icon: Settings2 }] : []),
   ];
-  const isActive = (href) => (href === '/' ? pathname === '/' : pathname.startsWith(href));
+  const isActive = (href) => (href === '/' ? pathname === '/' : href === '/documents' ? pathname === '/documents' || (pathname.startsWith('/documents/') && !pathname.startsWith('/documents/new')) : pathname.startsWith(href));
 
   const sidebar = (
     <div className="flex h-full flex-col">

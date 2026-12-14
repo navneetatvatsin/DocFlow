@@ -30,7 +30,20 @@ function Chip({ active, onClick, children, count }) {
   );
 }
 
-export default function Repository({ docs, access, projects, initial, canCreate }) {
+const STATUS_ORDER = { RETURNED: 0, PENDING: 1, FORWARDED: 1, DRAFT: 2, FINALISED: 3 };
+const KIND_ORDER = Object.keys(FILE_KINDS).concat('OTHER');
+const SORTERS = {
+  new: (a, b) => new Date(b.updatedAt) - new Date(a.updatedAt),
+  old: (a, b) => new Date(a.updatedAt) - new Date(b.updatedAt),
+  name: (a, b) => a.title.localeCompare(b.title),
+  type: (a, b) => KIND_ORDER.indexOf(fileKind(a.fileName)) - KIND_ORDER.indexOf(fileKind(b.fileName)) || a.title.localeCompare(b.title),
+  status: (a, b) => (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9) || new Date(b.updatedAt) - new Date(a.updatedAt),
+  size: (a, b) => (b.sizeBytes || 0) - (a.sizeBytes || 0),
+};
+
+export default function Repository({ docs: allDocs, access, projects, initial, canCreate, mineId = null }) {
+  // "My documents": only what this member uploaded.
+  const docs = useMemo(() => (mineId ? allDocs.filter((d) => d.uploadedById === mineId) : allDocs), [allDocs, mineId]);
   const [q, setQ] = useState(initial.q);
   const [status, setStatus] = useState(STATUS_FILTERS.some((f) => f.key === initial.status) ? initial.status : 'ALL');
   const [kind, setKind] = useState('ALL');
@@ -102,9 +115,7 @@ export default function Repository({ docs, access, projects, initial, canCreate 
   const filtered = base
     .filter(matchStatus)
     .filter(matchKind)
-    .sort((a, b) =>
-      sort === 'name' ? a.title.localeCompare(b.title) : sort === 'old' ? new Date(a.updatedAt) - new Date(b.updatedAt) : new Date(b.updatedAt) - new Date(a.updatedAt)
-    );
+    .sort(SORTERS[sort] || SORTERS.new);
   const activeFilters = (status !== 'ALL') + (kind !== 'ALL') + (sentTo !== 'ALL') + !!term + !!sel.project;
   const clearAll = () => {
     setQ('');
@@ -202,8 +213,12 @@ export default function Repository({ docs, access, projects, initial, canCreate 
   return (
     <>
       <PageHeader
-        title="Documents"
-        subtitle="Find any file by name, type, status, department or project."
+        title={mineId ? 'My documents' : 'Documents'}
+        subtitle={
+          mineId
+            ? 'Everything you have uploaded, with its approval status. You are notified the moment a HOD approves or rejects one.'
+            : 'Find any file by name, type, status, department or project.'
+        }
         actions={
           canCreate && (
             <Link href="/documents/new" className="btn-primary">
@@ -241,6 +256,9 @@ export default function Repository({ docs, access, projects, initial, canCreate 
               <option value="new">Newest first</option>
               <option value="old">Oldest first</option>
               <option value="name">Name A–Z</option>
+              <option value="type">File type (PDF, Excel, Image…)</option>
+              <option value="status">Status (rejected first)</option>
+              <option value="size">Largest first</option>
             </select>
             <div className="inline-flex rounded-md border border-line-strong bg-surface p-0.5">
               {[['list', List], ['grid', LayoutGrid]].map(([key, Icon]) => (

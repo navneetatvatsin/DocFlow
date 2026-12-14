@@ -5,7 +5,7 @@ import crypto from 'crypto';
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { getUser, loadHods, accessFor, loadPermissions, serializeDoc } from './server';
-import { DEPARTMENT_NAMES, DOC_TYPES, DEMO_PASSWORD, IN_FLIGHT } from './constants';
+import { DEPARTMENT_NAMES, DOC_TYPES, DEMO_PASSWORD, IN_FLIGHT, TRASH_DAYS, canManageTrash } from './constants';
 import { HOUR } from './workflow';
 import { seedDocflow } from './seed';
 
@@ -164,12 +164,14 @@ export const createDocument = action(async (user, formData) => {
   if (!title && docType === 'MATERIAL_REQUISITION') title = `${meta.item} – ${meta.qty.toLocaleString('en-IN')} ${meta.unit}`;
   if (!title) throw new Error('Attach a file or type a title.');
 
-  const count = await prisma.document.count({ where: { docType } });
-  const docCode = docType === 'MATERIAL_REQUISITION'
-    ? `MR-${String(160 + count).padStart(4, '0')}`
-    : docType === 'DESIGN_DRAWING'
-      ? `DWG-${project.code}-${String(100 + count).padStart(3, '0')}`
-      : `DOC-${project.code}-${String(100 + count).padStart(3, '0')}`;
+  // Next free number: counting alone can collide after documents are deleted.
+  const makeCode = (n) =>
+    docType === 'MATERIAL_REQUISITION'
+      ? `MR-${String(160 + n).padStart(4, '0')}`
+      : `${docType === 'DESIGN_DRAWING' ? 'DWG' : 'DOC'}-${project.code}-${String(100 + n).padStart(3, '0')}`;
+  let n = await prisma.document.count({ where: { docType } });
+  let docCode = makeCode(n);
+  while (await prisma.document.findUnique({ where: { docCode }, select: { id: true } })) docCode = makeCode(++n);
   if (docType === 'DESIGN_DRAWING') meta.drawingNo = docCode;
   if (docType === 'MATERIAL_REQUISITION' && !String(formData.get('title') || '').trim()) title = `${docCode} ${title}`;
 
@@ -584,4 +586,71 @@ export const addSite = action(async (user, projectId, input) => {
   });
   await prisma.auditLog.create({ data: { userId: user.id, action: 'ADMIN_PROJECT', details: `${user.name} added site ${name} to ${project.code}` } });
   return { message: `Site ${name} added to ${project.code}.` };
+});
+
+// ── Delete / Recently deleted ──────────────────────────────────────────────
+
+const DELETABLE = ['PENDING', 'FORWARDED', 'RETURNED'];
+
+export const deleteDocument = action(async (user, id) => {
+  const doc = await getDoc(id);
+  if (user.role !== 'HOD' && user.role !== 'ADMIN') throw new Error('Only a HOD can delete documents.');
+  if (!DELETABLE.includes(doc.status)) throw new Error('Only documents that are pending approval or rejected can be deleted.');
+  if (!canManageTrash(user, doc)) throw new Error('You can delete only documents sent to or owned by your department.');
+  const meta = doc.meta && typeof doc.meta === 'object' ? doc.meta : {};
+  await prisma.document.update({
+    where: { id },
+    data: { deletedAt: new Date(), meta: { ...meta, deleted: { byId: user.id, byName: user.name, byDept: user.department, status: doc.status } } },
+  });
+  if (doc.uploadedById !== user.id) {
+    await notify({
+      type: 'INFO_COPY', recipientId: doc.uploadedById, actorId: user.id, documentId: id, channels: ALERT,
+      title: `Deleted: ${doc.docCode}`,
+      message: `${user.name} (${user.department}${user.role === 'HOD' ? ' HOD' : ''}) moved “${doc.title}” to Recently deleted. It can be restored for ${TRASH_DAYS} days.`,
+    });
+  }
+  await log(user.id, id, 'DELETED', `${user.name} moved the document to Recently deleted`);
+  return { message: `${doc.docCode} moved to Recently deleted. You can restore it for ${TRASH_DAYS} days.` };
+});
+
+async function getDeletedDoc(id) {
+  const row = await prisma.document.findFirst({
+    where: { id, deletedAt: { not: null } },
+    include: { uploadedBy: { select: { id: true, name: true } } },
+  });
+  if (!row) throw new Error('That document is no longer in Recently deleted.');
+  return row;
+}
+
+export const restoreDocument = action(async (user, id) => {
+  const doc = await getDeletedDoc(id);
+  if (!canManageTrash(user, doc)) throw new Error('Only the HOD who manages this document can restore it.');
+  await prisma.document.update({ where: { id }, data: { deletedAt: null } });
+  if (doc.uploadedById !== user.id) {
+    await notify({
+      type: 'INFO_COPY', recipientId: doc.uploadedById, actorId: user.id, documentId: id, channels: ALERT,
+      title: `Restored: ${doc.docCode}`, message: `${user.name} restored “${doc.title}”.`,
+    });
+  }
+  await log(user.id, id, 'RESTORED', `${user.name} restored the document from Recently deleted`);
+  return { message: `${doc.docCode} restored.` };
+});
+
+async function purgeDocuments(ids) {
+  if (!ids.length) return 0;
+  const [, , , d] = await prisma.$transaction([
+    prisma.notification.deleteMany({ where: { documentId: { in: ids } } }),
+    prisma.auditLog.deleteMany({ where: { documentId: { in: ids } } }),
+    prisma.docTask.deleteMany({ where: { documentId: { in: ids } } }),
+    prisma.document.deleteMany({ where: { id: { in: ids }, deletedAt: { not: null } } }),
+  ]);
+  return d.count;
+}
+
+export const deleteForever = action(async (user, id) => {
+  const doc = await getDeletedDoc(id);
+  if (!canManageTrash(user, doc)) throw new Error('Only the HOD who manages this document can delete it permanently.');
+  await purgeDocuments([id]);
+  await prisma.auditLog.create({ data: { userId: user.id, action: 'ADMIN_PURGE', details: `${user.name} permanently deleted ${doc.docCode} – ${doc.title}` } });
+  return { message: `${doc.docCode} deleted permanently.` };
 });
