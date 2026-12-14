@@ -1,9 +1,17 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Loader2, ShieldCheck, Workflow, Smartphone, CircleAlert, Eye, EyeOff } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Loader2, ShieldCheck, Workflow, Smartphone, CircleAlert, Eye, EyeOff, KeyRound, ChevronDown } from 'lucide-react';
 import { BRAND } from '@/config/brand';
 import { Logo } from './ui';
+import { DEMO_LOGINS } from '@/lib/docflow/constants';
+
+const DEMO_PASSWORD = 'demo123';
+const GROUPS = [
+  ['Admin', 'ADMIN'],
+  ['HODs', 'HOD'],
+  ['Members', 'MEMBER'],
+];
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -11,6 +19,17 @@ export default function LoginScreen() {
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [panelOpen, setPanelOpen] = useState(true);
+
+  useEffect(() => {
+    if (window.innerWidth < 1024) setPanelOpen(false);
+  }, []);
+
+  const pick = (acc) => {
+    setEmail(acc.email);
+    setPassword(DEMO_PASSWORD);
+    setError('');
+  };
 
   const login = async (e) => {
     e.preventDefault();
@@ -33,7 +52,7 @@ export default function LoginScreen() {
 
   return (
     <div className="min-h-dvh bg-canvas">
-      <div className="mx-auto grid max-w-5xl items-center gap-10 px-4 py-10 sm:px-6 lg:min-h-dvh lg:grid-cols-[1.1fr_1fr] lg:gap-16">
+      <div className="mx-auto grid max-w-5xl items-center gap-10 px-4 pb-24 pt-10 sm:px-6 lg:min-h-dvh lg:grid-cols-[1.1fr_1fr] lg:gap-16">
         <div className="flex flex-col">
           <Logo size={36} />
           <h1 className="mt-10 text-[26px] font-semibold leading-tight tracking-tight text-fg sm:text-[30px]">
@@ -109,6 +128,39 @@ export default function LoginScreen() {
           </button>
           <p className="mt-4 text-center text-[12px] text-subtle">Forgot your password? Ask your administrator to reset it.</p>
         </form>
+      </div>
+      <div className="fixed bottom-3 right-3 z-40 w-[calc(100vw-1.5rem)] max-w-[330px] rounded-lg border border-line bg-surface shadow-lg">
+        <button
+          type="button"
+          onClick={() => setPanelOpen((v) => !v)}
+          className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left"
+        >
+          <span className="flex items-center gap-2 text-[12.5px] font-semibold text-fg">
+            <KeyRound className="h-3.5 w-3.5 text-brand" /> Demo logins · password <code className="rounded bg-canvas px-1 font-mono">{DEMO_PASSWORD}</code>
+          </span>
+          <ChevronDown className={`h-4 w-4 text-subtle transition-transform ${panelOpen ? '' : 'rotate-180'}`} />
+        </button>
+        {panelOpen && (
+          <div className="max-h-[60vh] overflow-y-auto border-t border-line px-2 pb-2 pt-1">
+            {GROUPS.map(([label, role]) => (
+              <div key={role} className="mt-1.5">
+                <div className="px-1 text-[10.5px] font-semibold uppercase tracking-wide text-subtle">{label}</div>
+                {DEMO_LOGINS.filter((a) => a.role === role).map((a) => (
+                  <button
+                    key={a.email}
+                    type="button"
+                    onClick={() => pick(a)}
+                    title="Click to fill email and password"
+                    className={`block w-full cursor-pointer rounded px-1.5 py-1 text-left hover:bg-canvas ${email === a.email ? 'bg-canvas' : ''}`}
+                  >
+                    <div className="truncate font-mono text-[11.5px] text-fg">{a.email}</div>
+                    <div className="truncate text-[10.5px] text-muted">{a.name} · {a.department}</div>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
