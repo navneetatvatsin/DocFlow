@@ -19,7 +19,7 @@ import {
   Eye,
   Share2,
   Mail,
-  MessageCircle,
+  Bell,
   Lock,
 } from 'lucide-react';
 import { DOC_TYPES, DEPARTMENT_NAMES, fileExt } from '@/lib/docflow/constants';
@@ -64,7 +64,7 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
   const isHodHere = inFlight && user.role === 'HOD' && user.department === step?.department;
   const canEdit = access === 'EDIT' && user.role !== 'ADMIN';
   // After approval, the approving HOD or the owning department's HOD can share it (view only).
-  const canShare = doc.status === 'FINALISED' && user.role === 'HOD' && (user.department === step?.department || user.department === doc.department);
+  const canShare = doc.status === 'FINALISED' && user.role === 'HOD';
   const sharedWith = people.filter((p) => (doc.meta?.sharedUsers || []).includes(p.id));
   const canSend = canEdit && user.department === doc.department && ['DRAFT', 'RETURNED'].includes(doc.status);
   const previewVersion = versions.find((v) => v.id === previewId) || versions[0];
@@ -229,10 +229,10 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
           )}
           <section className="card p-4">
             <h2 className="section-title">Alerts</h2>
-            <p className="mt-1 text-[12.5px] text-muted">Every hand-off notifies the next person by email and WhatsApp.</p>
+            <p className="mt-1 text-[12.5px] text-muted">Every hand-off notifies the next person by email and in-app notification.</p>
             <div className="mt-2.5 flex flex-wrap gap-2 text-[12px]">
               <span className="chip tone-blue"><Mail className="h-3 w-3" /> Email</span>
-              <span className="chip tone-green"><MessageCircle className="h-3 w-3" /> WhatsApp</span>
+              <span className="chip tone-green"><Bell className="h-3 w-3" /> In-app</span>
             </div>
           </section>
         </aside>

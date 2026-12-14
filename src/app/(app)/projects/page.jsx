@@ -2,15 +2,16 @@ import Link from 'next/link';
 import { MapPin, Users, FileText } from 'lucide-react';
 import { requireUser, getProjects, loadDocs } from '@/lib/docflow/server';
 import { PageHeader, formatDate } from '@/components/df/ui';
+import { NewProjectButton } from '@/components/df/ProjectAdmin';
 
 export const dynamic = 'force-dynamic';
 
 export default async function ProjectsPage() {
-  await requireUser();
+  const user = await requireUser();
   const [projects, docs] = await Promise.all([getProjects(), loadDocs()]);
   return (
     <div className="animate-fade-in">
-      <PageHeader title="Projects" subtitle={`${projects.length} active projects, each with a head office and site.`} />
+      <PageHeader title="Projects" subtitle={`${projects.length} projects, each with a head office and sites.`} actions={user.role === 'ADMIN' ? <NewProjectButton /> : null} />
       <div className="grid gap-4 lg:grid-cols-3">
         {projects.map((p) => {
           const pd = docs.filter((d) => d.projectId === p.id);

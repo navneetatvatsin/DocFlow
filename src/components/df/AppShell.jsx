@@ -18,7 +18,6 @@ import {
   Plus,
   LogOut,
   Mail,
-  MessageCircle,
   ChevronDown,
 } from 'lucide-react';
 import { BRAND } from '@/config/brand';
@@ -74,6 +73,7 @@ function Shell({ user, shell, children }) {
             <Link
               key={item.href}
               href={item.href}
+              prefetch
               className={`flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13.5px] transition-colors ${
                 active ? 'bg-brand-soft font-medium text-brand' : 'text-muted hover:bg-surface-2 hover:text-fg'
               }`}
@@ -242,9 +242,6 @@ function NotificationBell({ notifications }) {
                       <span>{timeAgo(n.createdAt)}</span>
                       {n.channels?.includes('EMAIL') && (
                         <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3" /> Email sent</span>
-                      )}
-                      {n.channels?.includes('WHATSAPP') && (
-                        <span className="inline-flex items-center gap-1 text-green"><MessageCircle className="h-3 w-3" /> WhatsApp sent</span>
                       )}
                     </span>
                   </span>

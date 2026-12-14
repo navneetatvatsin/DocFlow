@@ -2,7 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, XCircle, X, Mail, MessageCircle } from 'lucide-react';
+import { CheckCircle2, XCircle, X, Mail } from 'lucide-react';
 
 export function Modal({ open, onClose, title, subtitle, children, footer, width = 'max-w-lg' }) {
   useEffect(() => {
@@ -64,7 +64,6 @@ export function ToastProvider({ children }) {
             {t.alert && (
               <div className="mt-2 flex items-center gap-3 pl-[26px] text-[11.5px] text-muted">
                 <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3" /> Email sent</span>
-                <span className="inline-flex items-center gap-1"><MessageCircle className="h-3 w-3" /> WhatsApp alert sent</span>
               </div>
             )}
           </div>

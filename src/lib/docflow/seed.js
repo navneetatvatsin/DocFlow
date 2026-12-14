@@ -387,7 +387,8 @@ export async function seedDocflow(prisma, { log = () => {} } = {}) {
     if (outcome.startsWith('at:')) outcome = 'pending';
     if (outcome.startsWith('returned')) outcome = 'returned:0';
     const sim = simulate({ route, outcome, ageHours, overdue: extras.overdue, creator, rand, now });
-    const docId = id();
+    // Stable ids keep links and bookmarks working after a demo reset.
+    const docId = `doc-${docCode.toLowerCase()}`;
     const nVersions = extras.versions || 1;
     const fileName = `${fileBase}.${ext}`;
     const size = 180000 + Math.floor(rand() * 3800000);
@@ -458,7 +459,7 @@ export async function seedDocflow(prisma, { log = () => {} } = {}) {
       notifications.push({
         id: id(), type: 'RETURNED', recipientId: creator.id, actorId: hod.id, documentId: docId,
         title: `Rejected: ${docCode}`, message: `${hod.name} (${step.department} HOD) rejected “${title}”: ${extras.comment}`,
-        comment: extras.comment, channels: ['EMAIL', 'WHATSAPP'], read: false, createdAt: at,
+        comment: extras.comment, channels: ['EMAIL'], read: false, createdAt: at,
       });
     }
 
@@ -469,7 +470,7 @@ export async function seedDocflow(prisma, { log = () => {} } = {}) {
       notifications.push({
         id: id(), type: 'ROUTED', recipientId: hod.id, actorId: creator.id, documentId: docId,
         title: `Needs your approval: ${docCode}`, message: `${creator.name} (${creator.department}) sent “${title}” to ${step.department} for approval.`,
-        channels: ['EMAIL', 'WHATSAPP'], read: ageHours > 40, createdAt: new Date(step.enteredAt),
+        channels: ['EMAIL'], read: ageHours > 40, createdAt: new Date(step.enteredAt),
       });
     }
     if (sim.status === 'FINALISED') {

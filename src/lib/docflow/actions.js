@@ -10,7 +10,7 @@ import { HOUR } from './workflow';
 import { seedDocflow } from './seed';
 
 const MAX_FILE_BYTES = 4 * 1024 * 1024; // Vercel functions accept ~4.5 MB request bodies.
-const ALERT = ['EMAIL', 'WHATSAPP'];
+const ALERT = ['EMAIL'];
 
 // Every action returns { ok: true, message } or { ok: false, error } so the UI can toast it.
 function action(fn) {
@@ -248,10 +248,6 @@ export const shareDocument = action(async (user, id, userIds, note) => {
   const doc = await getDoc(id);
   if (user.role !== 'HOD') throw new Error('Only a HOD can share documents.');
   if (doc.status !== 'FINALISED') throw new Error('A document can be shared only after it is approved.');
-  const approvingDept = doc.route?.[0]?.department;
-  if (user.department !== approvingDept && user.department !== doc.department) {
-    throw new Error(`Only the ${approvingDept} HOD or the ${doc.department} HOD can share this document.`);
-  }
   const ids = [...new Set((Array.isArray(userIds) ? userIds : []).map(String))];
   if (!ids.length) throw new Error('Choose at least one person to share with.');
   const people = await prisma.user.findMany({ where: { id: { in: ids }, role: { in: ['HOD', 'MEMBER'] }, active: true }, select: { id: true, name: true, department: true } });
@@ -463,6 +459,9 @@ export const createUser = action(async (user, input) => {
     data: { name, email, role: input.role, department: input.department, title: String(input.title || '').trim() || null, passwordHash: bcrypt.hashSync(DEMO_PASSWORD, 8) },
   });
   if (input.role === 'HOD') await makeHod(created.id, input.department);
+  // New people join every project so they can upload to any of them.
+  const projects = await prisma.project.findMany({ select: { id: true } });
+  if (projects.length) await prisma.projectMember.createMany({ data: projects.map((p) => ({ projectId: p.id, userId: created.id, roleOnProject: created.title })), skipDuplicates: true });
   await prisma.auditLog.create({ data: { userId: user.id, action: 'ADMIN_USER', details: `${user.name} added ${name} as ${input.role === 'HOD' ? 'HOD' : 'Member'} of ${input.department}` } });
   return { message: `${name} added. Temporary password: ${DEMO_PASSWORD}` };
 });
@@ -493,7 +492,7 @@ export const updateUser = action(async (user, id, input) => {
 export const setPermission = action(async (user, viewerDept, ownerDept, level) => {
   requireAdmin(user);
   if (!DEPARTMENT_NAMES.includes(viewerDept) || !DEPARTMENT_NAMES.includes(ownerDept) || viewerDept === ownerDept) throw new Error('Invalid departments.');
-  if (!['NONE', 'VIEW', 'EDIT'].includes(level)) throw new Error('Invalid access level.');
+  if (!['VIEW', 'EDIT'].includes(level)) throw new Error('Invalid access level.');
   await prisma.deptPermission.upsert({
     where: { viewerDept_ownerDept: { viewerDept, ownerDept } },
     update: { level },
@@ -506,4 +505,83 @@ export const resetDemoData = action(async (user) => {
   requireAdmin(user);
   const { documents } = await seedDocflow(prisma);
   return { message: `Demo data reset: ${documents} documents, 12 projects (incl. 9 from Business Central).` };
+});
+
+// ── Projects (Admin) ────────────────────────────────────────────────────────
+
+const PROJECT_STATUSES = ['On track', 'At risk', 'Delayed', 'Open', 'Quote', 'On hold', 'Completed'];
+
+function projectFields(input) {
+  const name = String(input.name || '').trim();
+  const client = String(input.client || '').trim();
+  const location = String(input.location || '').trim();
+  if (name.length < 3) throw new Error('Enter the project name.');
+  if (!client) throw new Error('Enter the client name.');
+  if (!location) throw new Error('Enter the location.');
+  const startDate = input.startDate ? new Date(input.startDate) : new Date();
+  const endDate = input.endDate ? new Date(input.endDate) : new Date(startDate.getTime() + 365 * 24 * HOUR);
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) throw new Error('Enter valid dates.');
+  if (endDate < startDate) throw new Error('Target date must be after the start date.');
+  const progress = Math.max(0, Math.min(100, Math.round(Number(input.progress) || 0)));
+  const status = PROJECT_STATUSES.includes(input.status) ? input.status : 'On track';
+  return {
+    name,
+    client,
+    location,
+    value: String(input.value || '').trim() || null,
+    description: String(input.description || '').trim() || null,
+    status,
+    progress,
+    startDate,
+    endDate,
+  };
+}
+
+export const createProject = action(async (user, input) => {
+  requireAdmin(user);
+  const data = projectFields(input);
+  let code = String(input.code || '').trim().toUpperCase();
+  if (!code) {
+    let n = (await prisma.project.count({ where: { code: { startsWith: 'PRJ-' } } })) + 1;
+    do {
+      code = `PRJ-${String(n++).padStart(4, '0')}`;
+    } while (await prisma.project.findUnique({ where: { code } }));
+  }
+  if (await prisma.project.findUnique({ where: { code } })) throw new Error(`Project code ${code} is already used.`);
+  const people = await prisma.user.findMany({ where: { role: { in: ['HOD', 'MEMBER'] }, active: true }, select: { id: true, title: true } });
+  const created = await prisma.project.create({
+    data: {
+      ...data,
+      code,
+      sites: { create: [{ name: 'Head Office', city: data.location, state: String(input.state || '').trim(), kind: 'HEAD_OFFICE' }] },
+      members: { create: people.map((p) => ({ userId: p.id, roleOnProject: p.title })) },
+    },
+  });
+  await prisma.auditLog.create({ data: { userId: user.id, action: 'ADMIN_PROJECT', details: `${user.name} created project ${code} – ${data.name}` } });
+  return { message: `Project ${code} created. Everyone can now upload documents to it.`, id: created.id };
+});
+
+export const updateProject = action(async (user, id, input) => {
+  requireAdmin(user);
+  const existing = await prisma.project.findUnique({ where: { id } });
+  if (!existing) throw new Error('Project not found.');
+  const data = projectFields(input);
+  await prisma.project.update({ where: { id }, data });
+  await prisma.auditLog.create({ data: { userId: user.id, action: 'ADMIN_PROJECT', details: `${user.name} updated project ${existing.code}` } });
+  return { message: `${existing.code} updated.` };
+});
+
+export const addSite = action(async (user, projectId, input) => {
+  requireAdmin(user);
+  const project = await prisma.project.findUnique({ where: { id: projectId } });
+  if (!project) throw new Error('Project not found.');
+  const name = String(input.name || '').trim();
+  const city = String(input.city || '').trim();
+  if (name.length < 2) throw new Error('Enter the site name.');
+  if (!city) throw new Error('Enter the city.');
+  await prisma.site.create({
+    data: { projectId, name, city, state: String(input.state || '').trim(), kind: input.kind === 'HEAD_OFFICE' ? 'HEAD_OFFICE' : 'SITE' },
+  });
+  await prisma.auditLog.create({ data: { userId: user.id, action: 'ADMIN_PROJECT', details: `${user.name} added site ${name} to ${project.code}` } });
+  return { message: `Site ${name} added to ${project.code}.` };
 });

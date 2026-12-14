@@ -40,8 +40,8 @@ export function accessFor(user, doc, perms) {
   // Departments it was sent to before (e.g. a HOD who rejected it) and people a HOD shared it with.
   if ((doc.meta?.involved || []).includes(user.department)) return 'VIEW';
   if ((doc.meta?.sharedUsers || []).includes(user.id)) return 'VIEW';
-  const level = perms[`${user.department}→${doc.department}`];
-  return level === 'EDIT' ? 'EDIT' : level === 'VIEW' ? 'VIEW' : 'NONE';
+  // Everyone can view every file; the matrix only decides who else may edit.
+  return perms[`${user.department}→${doc.department}`] === 'EDIT' ? 'EDIT' : 'VIEW';
 }
 
 const iso = (d) => (d ? new Date(d).toISOString() : null);

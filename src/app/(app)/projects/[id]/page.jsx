@@ -5,6 +5,7 @@ import { requireUser, getProjects, loadDocs, loadPermissions, accessFor } from '
 import { STATUS, STATUS_KEYS, ROLE_LABEL } from '@/lib/docflow/constants';
 import { Avatar, DeptTag, PageHeader, formatDate } from '@/components/df/ui';
 import DocList from '@/components/df/DocList';
+import { ProjectAdminActions } from '@/components/df/ProjectAdmin';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +26,7 @@ export default async function ProjectPage({ params }) {
         <ChevronRight className="h-3 w-3 text-subtle" />
         <span className="text-fg">{p.code}</span>
       </nav>
-      <PageHeader title={p.name} subtitle={`${p.client} · ${p.location}`} actions={<Link href={`/documents?project=${p.id}`} className="btn-secondary">Open in repository</Link>} />
+      <PageHeader title={p.name} subtitle={`${p.client} · ${p.location}`} actions={<>{user.role === 'ADMIN' && <ProjectAdminActions project={p} />}<Link href={`/documents?project=${p.id}`} className="btn-secondary">Open in repository</Link></>} />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <section className="card p-4 lg:col-span-2">
@@ -54,7 +55,7 @@ export default async function ProjectPage({ params }) {
                 <MapPin className="mt-0.5 h-4 w-4 text-subtle" />
                 <span>
                   <span className="block text-fg">{s.name}</span>
-                  <span className="block text-[12px] text-subtle">{s.city}, {s.state} · {s.kind === 'HO' ? 'Head office' : 'Site'}</span>
+                  <span className="block text-[12px] text-subtle">{[s.city, s.state].filter(Boolean).join(', ')} · {s.kind === 'HEAD_OFFICE' || s.kind === 'HO' ? 'Head office' : 'Site'}</span>
                 </span>
               </li>
             ))}

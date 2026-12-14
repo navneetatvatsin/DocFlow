@@ -377,7 +377,7 @@ function UsersTab({ users }) {
 
 // ── Permission matrix ─────────────────────────────────────────────────────
 
-const LEVELS = ['NONE', 'VIEW', 'EDIT'];
+const LEVELS = ['VIEW', 'EDIT'];
 const LEVEL_STYLE = { NONE: 'tone-grey', VIEW: 'tone-blue', EDIT: 'tone-green' };
 const LEVEL_LABEL = { NONE: 'None', VIEW: 'View', EDIT: 'Edit' };
 
@@ -388,7 +388,7 @@ function PermissionMatrix({ permissions }) {
 
   const cycle = (viewer, owner) => {
     const key = `${viewer}|${owner}`;
-    const current = local[key] || 'NONE';
+    const current = local[key] === 'EDIT' ? 'EDIT' : 'VIEW';
     const next = LEVELS[(LEVELS.indexOf(current) + 1) % LEVELS.length];
     setLocal((l) => ({ ...l, [key]: next }));
     run(() => setPermission(viewer, owner, next), { key, silent: false }).then((res) => {
@@ -401,7 +401,7 @@ function PermissionMatrix({ permissions }) {
       <div className="border-b border-line p-3">
         <p className="text-[13px] text-fg">Rows are the department viewing; columns are the department that owns the document.</p>
         <p className="mt-0.5 text-[12px] text-subtle">
-          Click a cell to cycle None → View → Edit. Departments on a document&apos;s route can always view it; the owning department can always edit.
+          Everyone can view every file. Click a cell to switch View ↔ Edit; the owning department can always edit.
         </p>
       </div>
       <div className="overflow-x-auto p-3">
@@ -423,7 +423,7 @@ function PermissionMatrix({ permissions }) {
                     return <td key={owner} className="p-1.5 text-center"><span className="chip tone-violet w-14 justify-center">Own</span></td>;
                   }
                   const key = `${viewer}|${owner}`;
-                  const level = local[key] || 'NONE';
+                  const level = local[key] === 'EDIT' ? 'EDIT' : 'VIEW';
                   return (
                     <td key={owner} className="p-1.5 text-center">
                       <button
@@ -492,7 +492,6 @@ function Integrations() {
   const items = [
     { name: 'Microsoft Dynamics 365', body: 'Projects (Jobs) from Business Central are imported into DocFlow: 9 projects, with customer and status. Vendors and purchase orders are next.', on: true },
     { name: 'Email (SMTP / Microsoft 365)', body: 'Hand-off, return and overdue alerts by email.', on: true },
-    { name: 'WhatsApp Business', body: 'Short alerts to HODs on the move, with a link to the document.', on: true },
   ];
   return (
     <div className="grid gap-4 lg:grid-cols-3">
