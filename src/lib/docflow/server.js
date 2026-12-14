@@ -1,11 +1,14 @@
 // Server-side data access for DocFlow pages. Never import from client components.
+import { cache } from 'react';
 import { redirect } from 'next/navigation';
+import { after } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getCurrentSession } from '@/lib/auth';
 import { DEPARTMENT_NAMES, IN_FLIGHT } from './constants';
 import { isOverdue } from './workflow';
 
-export async function getUser() {
+// cache(): the layout and the page share one lookup per request instead of repeating it.
+export const getUser = cache(async function getUser() {
   const session = await getCurrentSession();
   if (!session?.id) return null;
   const user = await prisma.user.findUnique({
@@ -14,7 +17,7 @@ export async function getUser() {
   });
   if (!user || !user.active || !['ADMIN', 'HOD', 'MEMBER'].includes(user.role)) return null;
   return user;
-}
+});
 
 export async function requireUser() {
   const user = await getUser();
@@ -22,12 +25,12 @@ export async function requireUser() {
   return user;
 }
 
-export async function loadPermissions() {
+export const loadPermissions = cache(async () => {
   const rows = await prisma.deptPermission.findMany();
   const map = {};
   for (const r of rows) map[`${r.viewerDept}→${r.ownerDept}`] = r.level;
   return map;
-}
+});
 
 /** 'EDIT' | 'VIEW' | 'NONE' for a user against a (serialized) document. */
 export function accessFor(user, doc, perms) {
@@ -79,17 +82,23 @@ const DOC_INCLUDE = {
   uploadedBy: { select: { name: true } },
 };
 
-export async function loadDocs(where = {}) {
+const loadAllDocs = cache(async () => {
   const rows = await prisma.document.findMany({
-    where: { projectId: { not: null }, deletedAt: null, ...where },
+    where: { projectId: { not: null }, deletedAt: null },
     include: DOC_INCLUDE,
     orderBy: { updatedAt: 'desc' },
   });
   return rows.map(serializeDoc);
+});
+
+/** All DocFlow documents, fetched once per request. Optional { projectId } filter. */
+export async function loadDocs(where = {}) {
+  const docs = await loadAllDocs();
+  return where.projectId ? docs.filter((d) => d.projectId === where.projectId) : docs;
 }
 
 /** Who is the HOD of each department (name lookup for UI). */
-export async function loadHods() {
+export const loadHods = cache(async function loadHods() {
   const [depts, users] = await Promise.all([
     prisma.department.findMany(),
     prisma.user.findMany({ where: { role: 'HOD' }, select: { id: true, name: true, department: true } }),
@@ -100,7 +109,7 @@ export async function loadHods() {
     map[d.name] = hod ? { id: hod.id, name: hod.name } : null;
   }
   return map;
-}
+});
 
 export function inboxFor(user, docs) {
   if (user.role === 'HOD') {
@@ -174,9 +183,16 @@ export async function getDocumentPageData(user, id) {
   });
   if (!row) return null;
   const doc = serializeDoc(row);
-  const perms = await loadPermissions();
+  const [perms, hods, people] = await Promise.all([
+    loadPermissions(),
+    loadHods(),
+    prisma.user.findMany({
+      where: { role: { in: ['ADMIN', 'HOD', 'MEMBER'] }, active: true },
+      select: { id: true, name: true, department: true, role: true },
+      orderBy: { name: 'asc' },
+    }),
+  ]);
   const access = accessFor(user, doc, perms);
-  const hods = await loadHods();
   const base = { doc, access, hods };
   if (access === 'NONE') {
     const pending = await prisma.accessRequest.findFirst({ where: { documentId: id, requesterId: user.id, status: 'PENDING' } });
@@ -186,14 +202,9 @@ export async function getDocumentPageData(user, id) {
   // Record the view in the audit trail (at most once an hour per user).
   const recent = row.auditLogs.find((l) => l.userId === user.id && l.action === 'VIEWED' && Date.now() - l.createdAt.getTime() < 3600 * 1000);
   if (!recent) {
-    await prisma.auditLog.create({ data: { action: 'VIEWED', details: `${user.name} viewed the document`, userId: user.id, documentId: id } });
+    // Written after the response is sent, so the page doesn't wait on it.
+    after(() => prisma.auditLog.create({ data: { action: 'VIEWED', details: `${user.name} viewed the document`, userId: user.id, documentId: id } }).catch(() => {}));
   }
-
-  const people = await prisma.user.findMany({
-    where: { role: { in: ['ADMIN', 'HOD', 'MEMBER'] }, active: true },
-    select: { id: true, name: true, department: true, role: true },
-    orderBy: { name: 'asc' },
-  });
 
   return {
     ...base,
@@ -218,7 +229,7 @@ export async function getDocumentPageData(user, id) {
   };
 }
 
-export async function getProjects() {
+export const getProjects = cache(async function getProjects() {
   const projects = await prisma.project.findMany({
     include: { sites: true, members: { include: { user: { select: { id: true, name: true, department: true, title: true, role: true } } } } },
     orderBy: { code: 'asc' },
@@ -238,7 +249,7 @@ export async function getProjects() {
     sites: p.sites.map((s) => ({ id: s.id, name: s.name, city: s.city, state: s.state, kind: s.kind })),
     members: p.members.map((m) => ({ ...m.user, roleOnProject: m.roleOnProject })),
   }));
-}
+});
 
 export async function getAdminData() {
   const [workflows, users, perms, requests, departments] = await Promise.all([
