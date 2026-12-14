@@ -17,7 +17,6 @@ import {
   X,
   Plus,
   LogOut,
-  Repeat,
   Mail,
   MessageCircle,
   ChevronDown,
@@ -287,9 +286,6 @@ function UserMenu({ user }) {
             <p className="text-[12px] text-muted">{user.title || ROLE_LABEL[user.role]}</p>
             <p className="truncate text-[11.5px] text-subtle">{user.email}</p>
           </div>
-          <button onClick={() => signOut('/login')} className="flex w-full items-center gap-2 px-3.5 py-2 text-[13px] text-fg hover:bg-surface-2 cursor-pointer">
-            <Repeat className="h-4 w-4 text-subtle" /> Switch role
-          </button>
           <button onClick={() => signOut('/login')} className="flex w-full items-center gap-2 px-3.5 py-2 text-[13px] text-fg hover:bg-surface-2 cursor-pointer">
             <LogOut className="h-4 w-4 text-subtle" /> Sign out
           </button>

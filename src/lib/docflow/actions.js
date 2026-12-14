@@ -333,6 +333,13 @@ export const uploadVersion = action(async (user, formData) => {
   });
   await prisma.document.update({ where: { id }, data: { version, ...(file ? { fileName: file.name, mimeType: file.type, sizeBytes: BigInt(file.size) } : {}) } });
   await log(user.id, id, 'VERSION_UPLOADED', `Uploaded ${version} – ${note}`);
+  // A rejected (or draft) document can go straight back to a HOD with the new version.
+  const sendTo = String(formData.get('sendTo') || '');
+  if (sendTo && ['RETURNED', 'DRAFT'].includes(doc.status)) {
+    const fresh = await getDoc(id);
+    const res = await dispatchToHod(user, fresh, sendTo);
+    return { ...res, message: `${version} uploaded. ${res.message}` };
+  }
   return { message: `${version} uploaded.` };
 });
 
@@ -498,5 +505,5 @@ export const setPermission = action(async (user, viewerDept, ownerDept, level) =
 export const resetDemoData = action(async (user) => {
   requireAdmin(user);
   const { documents } = await seedDocflow(prisma);
-  return { message: `Demo data reset: ${documents} documents across 3 projects.` };
+  return { message: `Demo data reset: ${documents} documents, 12 projects (incl. 9 from Business Central).` };
 });

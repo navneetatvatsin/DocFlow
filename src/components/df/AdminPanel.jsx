@@ -78,7 +78,7 @@ export default function AdminPanel({ workflows, users, permissions, requests, in
         open={confirmReset}
         onClose={() => setConfirmReset(false)}
         title="Reset demo data?"
-        subtitle="Restores the 3 projects, 17 users and 36 sample documents. Changes made during the demo are discarded."
+        subtitle="Restores the sample projects, the 9 Business Central projects, 17 users and the sample documents. Changes made during the demo are discarded."
         footer={
           <>
             <button className="btn-secondary" onClick={() => setConfirmReset(false)}>Cancel</button>
@@ -490,7 +490,7 @@ function Requests({ requests }) {
 function Integrations() {
   const [asked, setAsked] = useState(false);
   const items = [
-    { name: 'Microsoft Dynamics 365', body: 'Sync projects, vendors and purchase orders. Approved material requisitions create purchase requisitions automatically.', soon: true },
+    { name: 'Microsoft Dynamics 365', body: 'Projects (Jobs) from Business Central are imported into DocFlow: 9 projects, with customer and status. Vendors and purchase orders are next.', on: true },
     { name: 'Email (SMTP / Microsoft 365)', body: 'Hand-off, return and overdue alerts by email.', on: true },
     { name: 'WhatsApp Business', body: 'Short alerts to HODs on the move, with a link to the document.', on: true },
   ];

@@ -15,7 +15,6 @@ export const DEPARTMENTS = [
 ];
 
 export const DEPARTMENT_NAMES = DEPARTMENTS.map((d) => d.name);
-
 export const HOD_DEMO_PASSWORD = 'hod123';
 
 export const DISAPPROVAL_CATEGORIES = [

@@ -1,5 +1,6 @@
 // DocFlow demo seed. Used by `npm run db:seed:docflow` and by the Admin
 // "Reset demo data" button. Relative imports only so plain Node can run it.
+import { importDynamicsProjects } from './dynamicsProjects.js';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { DEPARTMENTS, DEFAULT_WORKFLOWS, DEMO_PASSWORD } from './constants.js';
@@ -545,6 +546,9 @@ export async function seedDocflow(prisma, { log = () => {} } = {}) {
     });
   }
   await prisma.notification.createMany({ data: notifications });
+
+  // Projects exported from Microsoft Dynamics 365 Business Central.
+  await importDynamicsProjects(prisma);
 
   log(`Seeded ${docs.length} documents, ${versions.length} versions, ${audit.length} audit events.`);
   return { documents: docs.length };

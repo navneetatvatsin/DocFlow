@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ChevronRight,
@@ -53,8 +53,11 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
   const { run, busyKey } = useAction();
   const [tab, setTab] = useState('versions');
   const [previewId, setPreviewId] = useState(versions[0]?.id);
+  const latestId = versions[0]?.id;
+  useEffect(() => setPreviewId(latestId), [latestId]);
   const [modal, setModal] = useState(null); // 'return' | 'forward' | 'upload' | 'compare'
   const [compare, setCompare] = useState([]);
+  const [viewer, setViewer] = useState(null); // version id shown full screen
 
   const step = doc.route[doc.currentStep];
   const inFlight = ['PENDING', 'FORWARDED'].includes(doc.status);
@@ -96,7 +99,9 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
             <StatusBadge status={doc.status} />
             {overdue && <OverdueTag />}
             {access === 'VIEW' && (
-              <span className="chip tone-grey"><Eye className="h-3 w-3" /> View only</span>
+              <button type="button" onClick={() => setViewer(previewVersion?.id)} className="chip tone-grey cursor-pointer hover:opacity-80" title="Open the file">
+                <Eye className="h-3 w-3" /> View only · open file
+              </button>
             )}
           </div>
           <h1 className="mt-1.5 text-[20px] font-semibold leading-snug tracking-tight text-fg sm:text-[22px]">{doc.title}</h1>
@@ -104,6 +109,9 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
         </div>
 
         <div className="flex flex-wrap gap-2 lg:justify-end">
+          <button className="btn-secondary" onClick={() => setViewer(versions[0]?.id)}>
+            <Eye className="h-4 w-4" /> View file
+          </button>
           {canSend && (
             <button className="btn-primary" onClick={() => setModal('send')}>
               <Send className="h-4 w-4" />
@@ -257,7 +265,7 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
               previewId={previewVersion?.id}
               onPreview={(id) => {
                 setPreviewId(id);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                setViewer(id);
               }}
               compare={compare}
               setCompare={setCompare}
@@ -287,9 +295,10 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
       </section>
 
       <ReturnModal open={modal === 'return'} onClose={() => setModal(null)} doc={doc} run={run} busy={busyKey === 'return'} />
+      <FileViewer doc={doc} version={versions.find((v) => v.id === viewer)} onClose={() => setViewer(null)} />
       <ShareModal open={modal === 'share'} onClose={() => setModal(null)} doc={doc} user={user} people={people} run={run} busy={busyKey === 'share'} />
       <SendModal open={modal === 'send'} onClose={() => setModal(null)} doc={doc} hods={hods} run={run} busy={busyKey === 'send'} />
-      <UploadModal open={modal === 'upload'} onClose={() => setModal(null)} doc={doc} run={run} busy={busyKey === 'upload'} />
+      <UploadModal open={modal === 'upload'} onClose={() => setModal(null)} doc={doc} hods={hods} run={run} busy={busyKey === 'upload'} />
       <CompareModal open={modal === 'compare'} onClose={() => setModal(null)} doc={doc} versions={versions.filter((v) => compare.includes(v.id))} />
     </div>
   );
@@ -469,6 +478,27 @@ function ReturnModal({ open, onClose, doc, run, busy }) {
   );
 }
 
+function FileViewer({ doc, version, onClose }) {
+  if (!version) return null;
+  return (
+    <Modal open onClose={onClose} title={version.fileName || doc.title} subtitle={`${doc.docCode} · ${version.version}`} width="max-w-6xl">
+      <DocPreview doc={doc} version={version} height={640} />
+      <div className="mt-3 flex flex-wrap justify-end gap-2">
+        {version.hasFile && (
+          <>
+            <a href={`/api/df/file/${version.id}`} target="_blank" rel="noreferrer" className="btn-secondary">
+              <Eye className="h-4 w-4" /> Open in new tab
+            </a>
+            <a href={`/api/df/file/${version.id}?download=1`} className="btn-primary">
+              <Download className="h-4 w-4" /> Download
+            </a>
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 function ShareModal({ open, onClose, doc, user, people, run, busy }) {
   const already = new Set(doc.meta?.sharedUsers || []);
   const candidates = people.filter((p) => p.id !== user.id && p.role !== 'ADMIN' && !already.has(p.id));
@@ -568,9 +598,12 @@ function SendModal({ open, onClose, doc, hods, run, busy }) {
   );
 }
 
-function UploadModal({ open, onClose, doc, run, busy }) {
+function UploadModal({ open, onClose, doc, hods, run, busy }) {
   const [file, setFile] = useState(null);
   const [note, setNote] = useState('');
+  const canResend = ['RETURNED', 'DRAFT'].includes(doc.status);
+  const [resend, setResend] = useState(true);
+  const [dept, setDept] = useState(doc.route?.[0]?.department || doc.department);
   return (
     <Modal
       open={open}
@@ -588,10 +621,11 @@ function UploadModal({ open, onClose, doc, run, busy }) {
               fd.set('documentId', doc.id);
               fd.set('note', note);
               if (file) fd.set('file', file);
+              if (canResend && resend) fd.set('sendTo', dept);
               run(() => uploadVersion(fd), { key: 'upload', onSuccess: () => { setFile(null); setNote(''); onClose(); } });
             }}
           >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Upload
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} {canResend && resend ? `Upload & send to ${dept} HOD` : 'Upload'}
           </button>
         </>
       }
@@ -601,6 +635,21 @@ function UploadModal({ open, onClose, doc, run, busy }) {
       <p className="mt-1 text-[11.5px] text-subtle">Optional in the demo. Without a file, the preview shows the revised sheet.</p>
       <label className="label mt-3" htmlFor="vn">What changed?</label>
       <input id="vn" className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Re-routed chilled water line at grid C/7" />
+      {canResend && (
+        <div className="mt-3 rounded-md border border-line p-3">
+          <label className="flex items-center gap-2 text-[13px] text-fg cursor-pointer">
+            <input type="checkbox" className="h-4 w-4 accent-[rgb(var(--brand))]" checked={resend} onChange={(e) => setResend(e.target.checked)} />
+            {doc.status === 'RETURNED' ? 'Send the revised file to HOD again' : 'Send to HOD after upload'}
+          </label>
+          {resend && (
+            <select className="input mt-2 py-1.5" value={dept} onChange={(e) => setDept(e.target.value)} aria-label="Send to department">
+              {DEPARTMENT_NAMES.map((d) => (
+                <option key={d} value={d}>{d} HOD – {hods[d]?.name || 'not assigned'}</option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
     </Modal>
   );
 }

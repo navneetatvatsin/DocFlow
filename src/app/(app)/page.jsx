@@ -128,7 +128,7 @@ export default async function DashboardPage() {
 
         <section className="card p-4 sm:p-5">
           <h2 className="section-title">Status overview</h2>
-          <p className="text-[12px] text-subtle">All {docs.length} documents across 3 projects</p>
+          <p className="text-[12px] text-subtle">All {docs.length} documents across {projects.length} projects</p>
           <div className="mt-5">
             <StatusDonut counts={statusCounts} />
           </div>
