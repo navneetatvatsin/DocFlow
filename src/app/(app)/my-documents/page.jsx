@@ -16,6 +16,7 @@ export default async function MyDocumentsPage({ searchParams }) {
       access={access}
       projects={projects.map((p) => ({ id: p.id, code: p.code, name: p.name }))}
       initial={{ q: params?.q || '', status: params?.status || 'ALL', project: null }}
+      viewer={{ id: user.id, role: user.role, department: user.department }}
       canCreate
       mineId={user.id}
       hodDept={hodDept}

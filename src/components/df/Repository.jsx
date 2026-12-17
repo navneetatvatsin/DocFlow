@@ -2,11 +2,12 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ChevronRight, Folder, FolderOpen, LayoutGrid, List, Search, X, Plus, SearchX, FileText, ClipboardList } from 'lucide-react';
-import { DEPARTMENT_NAMES, DOC_TYPES, STATUS, STATUS_KEYS, FILE_KINDS, deptMeta, fileKind } from '@/lib/docflow/constants';
+import { ChevronRight, Folder, FolderOpen, LayoutGrid, List, Search, X, Plus, SearchX, FileText, ClipboardList, Loader2, Trash2 } from 'lucide-react';
+import { DEPARTMENT_NAMES, DOC_TYPES, STATUS, STATUS_KEYS, FILE_KINDS, TRASH_DAYS, canManageTrash, deptMeta, fileKind } from '@/lib/docflow/constants';
+import { deleteDocument } from '@/lib/docflow/actions';
 import { isOverdue } from '@/lib/docflow/workflow';
 import DocList from './DocList';
-import { EmptyState, PageHeader } from './ui';
+import { EmptyState, Modal, PageHeader, useAction } from './ui';
 
 const STATUS_FILTERS = [
   { key: 'ALL', label: 'All' },
@@ -41,7 +42,11 @@ const SORTERS = {
   size: (a, b) => (b.sizeBytes || 0) - (a.sizeBytes || 0),
 };
 
-export default function Repository({ docs: allDocs, access, projects, initial, canCreate, mineId = null, hodDept = null }) {
+export default function Repository({ docs: allDocs, access, projects, initial, canCreate, mineId = null, hodDept = null, viewer = null }) {
+  const { run, busyKey } = useAction();
+  const [toDelete, setToDelete] = useState(null);
+  // HODs (and Admin) can delete documents sent to or owned by their department, at any status.
+  const canDelete = (d) => !!viewer && (viewer.role === 'HOD' || viewer.role === 'ADMIN') && canManageTrash(viewer, d);
   // "My documents": what this person uploaded and, for a HOD, everything sent to their department.
   const [scope, setScope] = useState('all');
   const uploadedByMe = (d) => d.uploadedById === mineId;
@@ -333,7 +338,7 @@ export default function Repository({ docs: allDocs, access, projects, initial, c
 
           {filtered.length ? (
             <div className="animate-fade-in" key={`${layout}-${sel.project}-${sel.dept}-${sel.type}-${status}-${kind}-${sentTo}`}>
-              <DocList docs={filtered} layout={layout} access={access} />
+              <DocList docs={filtered} layout={layout} access={access} canDelete={canDelete} onDelete={setToDelete} />
             </div>
           ) : (
             <div className="card">
@@ -351,6 +356,24 @@ export default function Repository({ docs: allDocs, access, projects, initial, c
           )}
         </div>
       </div>
+      <Modal
+        open={!!toDelete}
+        onClose={() => setToDelete(null)}
+        title={toDelete ? `Delete ${toDelete.docCode}?` : ''}
+        subtitle={toDelete ? `“${toDelete.title}” moves to Recently deleted, where it can be restored for ${TRASH_DAYS} days. ${toDelete.uploadedBy} will be notified.` : ''}
+        footer={
+          <>
+            <button className="btn-secondary" onClick={() => setToDelete(null)}>Cancel</button>
+            <button
+              className="btn-danger"
+              disabled={busyKey === 'del'}
+              onClick={() => run(() => deleteDocument(toDelete.id), { key: 'del', onSuccess: () => setToDelete(null) })}
+            >
+              {busyKey === 'del' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} Delete
+            </button>
+          </>
+        }
+      />
     </>
   );
 }

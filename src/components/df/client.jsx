@@ -25,7 +25,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, width 
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="overflow-y-auto px-5 py-4">{children}</div>
+        {children != null && children !== false && <div className="overflow-y-auto px-5 py-4">{children}</div>}
         {footer && <div className="flex justify-end gap-2 border-t border-line bg-surface-2 px-5 py-3">{footer}</div>}
       </div>
     </div>

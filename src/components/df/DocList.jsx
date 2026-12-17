@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Lock } from 'lucide-react';
+import { Lock, Trash2 } from 'lucide-react';
 import { fileExt, fileKind } from '@/lib/docflow/constants';
 import { currentHolder, formatDuration, hoursBetween, isOverdue } from '@/lib/docflow/workflow';
 import { DeptTag, OverdueTag, StatusBadge, TypeTag, timeAgo } from './ui';
@@ -34,7 +34,29 @@ function DocIcon({ doc }) {
   );
 }
 
-export default function DocList({ docs, layout = 'list', access = {} }) {
+function DeleteButton({ doc, onDelete, compact = false }) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onDelete(doc);
+      }}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-md text-[12px] text-red hover:bg-[rgb(var(--t-red)/0.08)] cursor-pointer ${compact ? 'p-2' : 'px-2 py-1'}`}
+      title={`Delete ${doc.docCode}`}
+      aria-label={`Delete ${doc.docCode}`}
+    >
+      <Trash2 className="h-4 w-4" />
+      {!compact && 'Delete'}
+    </button>
+  );
+}
+
+/** canDelete(doc) / onDelete(doc) are optional: when given, a Delete button shows on rows the viewer may delete. */
+export default function DocList({ docs, layout = 'list', access = {}, canDelete = null, onDelete = null }) {
+  const deletable = (d) => !!onDelete && !!canDelete?.(d);
+  const withActions = !!onDelete && docs.some(deletable);
   if (layout === 'grid') {
     return (
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -57,6 +79,11 @@ export default function DocList({ docs, layout = 'list', access = {} }) {
               <Holder doc={d} />
               <RouteDots doc={d} />
             </div>
+            {deletable(d) && (
+              <div className="mt-2 flex justify-end">
+                <DeleteButton doc={d} onDelete={onDelete} />
+              </div>
+            )}
           </Link>
         ))}
       </div>
@@ -75,6 +102,7 @@ export default function DocList({ docs, layout = 'list', access = {} }) {
             <th className="px-3 py-2.5 font-medium">Sent to</th>
             <th className="hidden px-3 py-2.5 font-medium 2xl:table-cell">File</th>
             <th className="py-2.5 pl-3 pr-4 text-right font-medium">Updated</th>
+            {withActions && <th className="py-2.5 pr-3 font-medium"><span className="sr-only">Actions</span></th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-line text-[13px]">
@@ -106,6 +134,7 @@ export default function DocList({ docs, layout = 'list', access = {} }) {
               <td className="px-3 py-2.5"><Holder doc={d} /></td>
               <td className="hidden max-w-[180px] truncate px-3 py-2.5 text-[12px] text-subtle 2xl:table-cell" title={d.fileName}>{d.fileName}</td>
               <td className="num py-2.5 pl-3 pr-4 text-right text-[12.5px] text-muted" suppressHydrationWarning>{timeAgo(d.updatedAt)}</td>
+              {withActions && <td className="py-2.5 pr-3 text-right">{deletable(d) && <DeleteButton doc={d} onDelete={onDelete} />}</td>}
             </tr>
           ))}
         </tbody>
@@ -133,6 +162,7 @@ export default function DocList({ docs, layout = 'list', access = {} }) {
                 <span className="block truncate text-muted">{d.projectName}</span>
                 <span className="block text-subtle" suppressHydrationWarning>{timeAgo(d.updatedAt)}</span>
               </span>
+              {deletable(d) && <DeleteButton doc={d} onDelete={onDelete} compact />}
             </Link>
           </li>
         ))}

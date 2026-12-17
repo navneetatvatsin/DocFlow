@@ -18,6 +18,7 @@ export default async function DocumentsPage({ searchParams }) {
         status: params?.status || 'ALL',
         project: params?.project || null,
       }}
+      viewer={{ id: user.id, role: user.role, department: user.department }}
       canCreate={user.role !== 'ADMIN'}
     />
   );
