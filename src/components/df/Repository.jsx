@@ -41,9 +41,18 @@ const SORTERS = {
   size: (a, b) => (b.sizeBytes || 0) - (a.sizeBytes || 0),
 };
 
-export default function Repository({ docs: allDocs, access, projects, initial, canCreate, mineId = null }) {
-  // "My documents": only what this member uploaded.
-  const docs = useMemo(() => (mineId ? allDocs.filter((d) => d.uploadedById === mineId) : allDocs), [allDocs, mineId]);
+export default function Repository({ docs: allDocs, access, projects, initial, canCreate, mineId = null, hodDept = null }) {
+  // "My documents": what this person uploaded and, for a HOD, everything sent to their department.
+  const [scope, setScope] = useState('all');
+  const uploadedByMe = (d) => d.uploadedById === mineId;
+  const sentToMe = (d) => !!hodDept && d.route?.[0]?.department === hodDept;
+  const docs = useMemo(() => {
+    if (!mineId) return allDocs;
+    if (scope === 'uploaded') return allDocs.filter(uploadedByMe);
+    if (scope === 'received') return allDocs.filter(sentToMe);
+    return allDocs.filter((d) => uploadedByMe(d) || sentToMe(d));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allDocs, mineId, hodDept, scope]);
   const [q, setQ] = useState(initial.q);
   const [status, setStatus] = useState(STATUS_FILTERS.some((f) => f.key === initial.status) ? initial.status : 'ALL');
   const [kind, setKind] = useState('ALL');
@@ -216,7 +225,9 @@ export default function Repository({ docs: allDocs, access, projects, initial, c
         title={mineId ? 'My documents' : 'Documents'}
         subtitle={
           mineId
-            ? 'Everything you have uploaded, with its approval status. You are notified the moment a HOD approves or rejects one.'
+            ? hodDept
+              ? `Documents you uploaded and every document sent to ${hodDept} – pending, approved and rejected.`
+              : 'Everything you have uploaded, with its approval status. You are notified the moment a HOD approves or rejects one.'
             : 'Find any file by name, type, status, department or project.'
         }
         actions={
@@ -246,6 +257,13 @@ export default function Repository({ docs: allDocs, access, projects, initial, c
                 </button>
               )}
             </div>
+            {mineId && hodDept && (
+              <select value={scope} onChange={(e) => setScope(e.target.value)} className="input w-auto py-1.5 pr-8" aria-label="Show">
+                <option value="all">Show: all mine</option>
+                <option value="received">Show: sent to me for approval</option>
+                <option value="uploaded">Show: uploaded by me</option>
+              </select>
+            )}
             <select value={sentTo} onChange={(e) => setSentTo(e.target.value)} className="input w-auto py-1.5 pr-8" aria-label="Sent to">
               <option value="ALL">Sent to: any department</option>
               {DEPARTMENT_NAMES.map((d) => (

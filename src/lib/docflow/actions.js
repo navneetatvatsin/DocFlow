@@ -590,12 +590,10 @@ export const addSite = action(async (user, projectId, input) => {
 
 // ── Delete / Recently deleted ──────────────────────────────────────────────
 
-const DELETABLE = ['PENDING', 'FORWARDED', 'RETURNED'];
 
 export const deleteDocument = action(async (user, id) => {
   const doc = await getDoc(id);
   if (user.role !== 'HOD' && user.role !== 'ADMIN') throw new Error('Only a HOD can delete documents.');
-  if (!DELETABLE.includes(doc.status)) throw new Error('Only documents that are pending approval or rejected can be deleted.');
   if (!canManageTrash(user, doc)) throw new Error('You can delete only documents sent to or owned by your department.');
   const meta = doc.meta && typeof doc.meta === 'object' ? doc.meta : {};
   await prisma.document.update({

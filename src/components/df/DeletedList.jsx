@@ -15,7 +15,7 @@ export default function DeletedList({ docs }) {
   if (!docs.length) {
     return (
       <div className="card">
-        <EmptyState icon={Trash2} title="Nothing here" body="When a HOD deletes a pending or rejected document, it shows up here and can be restored." />
+        <EmptyState icon={Trash2} title="Nothing here" body="When a HOD deletes a document, it shows up here and can be restored." />
       </div>
     );
   }
