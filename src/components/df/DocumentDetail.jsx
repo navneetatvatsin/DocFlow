@@ -71,8 +71,8 @@ export default function DocumentDetail({ user, doc, access, hods, versions, comm
   const canShare = doc.status === 'FINALISED' && user.role === 'HOD';
   const sharedWith = people.filter((p) => (doc.meta?.sharedUsers || []).includes(p.id));
   const canSend = canEdit && user.department === doc.department && ['DRAFT', 'RETURNED'].includes(doc.status);
-  // HODs can delete documents sent to or owned by their department, before or after approval (they go to Recently deleted).
-  const canDelete = (user.role === 'HOD' || user.role === 'ADMIN') && canManageTrash(user, doc);
+  // The uploader, and HODs for documents sent to or owned by their department, can delete at any stage (it goes to Recently deleted).
+  const canDelete = canManageTrash(user, doc);
   const previewVersion = versions.find((v) => v.id === previewId) || versions[0];
   const overdue = isOverdue(doc);
 

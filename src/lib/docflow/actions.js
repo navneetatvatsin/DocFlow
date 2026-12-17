@@ -593,8 +593,9 @@ export const addSite = action(async (user, projectId, input) => {
 
 export const deleteDocument = action(async (user, id) => {
   const doc = await getDoc(id);
-  if (user.role !== 'HOD' && user.role !== 'ADMIN') throw new Error('Only a HOD can delete documents.');
-  if (!canManageTrash(user, doc)) throw new Error('You can delete only documents sent to or owned by your department.');
+  if (!canManageTrash(user, doc)) {
+    throw new Error(user.role === 'HOD' ? 'You can delete only documents sent to or owned by your department.' : 'You can delete only documents you uploaded.');
+  }
   const meta = doc.meta && typeof doc.meta === 'object' ? doc.meta : {};
   await prisma.document.update({
     where: { id },
@@ -606,6 +607,19 @@ export const deleteDocument = action(async (user, id) => {
       title: `Deleted: ${doc.docCode}`,
       message: `${user.name} (${user.department}${user.role === 'HOD' ? ' HOD' : ''}) moved “${doc.title}” to Recently deleted. It can be restored for ${TRASH_DAYS} days.`,
     });
+  }
+  // If the uploader withdraws a document still waiting for a decision, tell the HOD it was sent to.
+  const step = doc.route?.[doc.currentStep];
+  if (IN_FLIGHT.includes(doc.status) && step?.department && !(user.role === 'HOD' && user.department === step.department)) {
+    const hods = await loadHods();
+    const hod = hods[step.department];
+    if (hod && hod.id !== user.id) {
+      await notify({
+        type: 'INFO_COPY', recipientId: hod.id, actorId: user.id, documentId: id, channels: ALERT,
+        title: `Withdrawn: ${doc.docCode}`,
+        message: `${user.name} (${user.department}) deleted “${doc.title}”, so it no longer needs your approval.`,
+      });
+    }
   }
   await log(user.id, id, 'DELETED', `${user.name} moved the document to Recently deleted`);
   return { message: `${doc.docCode} moved to Recently deleted. You can restore it for ${TRASH_DAYS} days.` };

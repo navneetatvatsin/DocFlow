@@ -13,7 +13,7 @@ export default async function DeletedPage() {
       <PageHeader
         title="Recently deleted"
         subtitle={`Deleted documents stay here for ${TRASH_DAYS} days, then they are removed for good. ${
-          user.role === 'MEMBER' ? 'Your HOD can restore any of your files.' : 'Restore a file to put it back where it was.'
+          'Restore a file to put it back where it was.'
         }`}
       />
       <DeletedList docs={docs} />

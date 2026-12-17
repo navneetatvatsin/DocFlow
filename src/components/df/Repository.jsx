@@ -45,8 +45,8 @@ const SORTERS = {
 export default function Repository({ docs: allDocs, access, projects, initial, canCreate, mineId = null, hodDept = null, viewer = null }) {
   const { run, busyKey } = useAction();
   const [toDelete, setToDelete] = useState(null);
-  // HODs (and Admin) can delete documents sent to or owned by their department, at any status.
-  const canDelete = (d) => !!viewer && (viewer.role === 'HOD' || viewer.role === 'ADMIN') && canManageTrash(viewer, d);
+  // Members can delete what they uploaded; HODs also documents sent to or owned by their department.
+  const canDelete = (d) => !!viewer && canManageTrash(viewer, d);
   // "My documents": what this person uploaded and, for a HOD, everything sent to their department.
   const [scope, setScope] = useState('all');
   const uploadedByMe = (d) => d.uploadedById === mineId;
